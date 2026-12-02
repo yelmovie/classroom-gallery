@@ -152,6 +152,16 @@ function showDisplayError(error) {
   showLoadingError(expired ? '교사 화면에서 참여할 수업을 먼저 열어 주세요.' : '화면을 불러올 수 없어요. 연결을 확인해 주세요.', back);
 }
 
+function showStudentConnectionError(error) {
+  if (error.status === 404) {
+    showLoadingError(error.message);
+    return;
+  }
+  const retry = element('a', '', '다시 연결하기');
+  retry.href = location.href;
+  showLoadingError('수업에 연결할 수 없어요. 네트워크를 확인해 주세요.', retry);
+}
+
 function openDisplayWindow(view, options, size) {
   const url = new URL('/', location.origin);
   url.search = new URLSearchParams({ view, ...options });
@@ -166,7 +176,7 @@ function closeDisplayWindow() {
 function joinQrSource(state, kind) {
   const query = new URLSearchParams({ room: state.room });
   if (kind === 'village') {
-    if (state.cloud || !state.villageUrl) return '';
+    if (!state.cloud && !state.villageUrl) return '';
     query.set('kind', 'village');
   }
   return '/api/qr?' + query;
@@ -294,7 +304,7 @@ function createTeacherExhibit(wall, canvasWall, onRead) {
     const candidate = { container, controller };
     attempt = candidate;
     layer.append(container);
-    updateMode('loading', '3D 전시를 준비하고 있어요. 지금도 2D 전시와 QR을 쓸 수 있어요.');
+    updateMode('loading', '3D 전시를 준비하고 있어요.');
     candidate.timer = setTimeout(() => failed(candidate, new Error('3D load timeout'),
       '3D 준비가 길어져 2D 전시를 이어가요. 연결을 확인하고 다시 시도할 수 있어요.'), 10000);
     try {
@@ -388,11 +398,13 @@ function createTeacherExhibit(wall, canvasWall, onRead) {
     wants3D = false;
     resetContext();
   });
-  depthButton.addEventListener('click', () => {
+  function open3D(startAtEntrance = false) {
     if (depthButton.getAttribute('aria-disabled') === 'true' || attempt) return;
+    if (startAtEntrance) goToView({ type: 'walk', node: 0 });
     wants3D = true;
     void load();
-  });
+  }
+  depthButton.addEventListener('click', () => open3D());
   for (const button of zoneButtons) {
     button.addEventListener('click', () => {
       const zoneId = button.dataset.exhibitZone;
@@ -431,6 +443,7 @@ function createTeacherExhibit(wall, canvasWall, onRead) {
   });
 
   return {
+    open3D,
     sync(next) {
       const roomChanged = snapshot && snapshot.room !== next.room;
       const contextChanged = !snapshot || roomChanged || snapshot.theme !== next.theme;
@@ -479,7 +492,7 @@ async function startExhibition(options, visitor = false) {
     state = await api(statePath);
   } catch (error) {
     if (visitor) {
-      showLoadingError(error.message);
+      showStudentConnectionError(error);
       return;
     }
     if (separate) {
@@ -509,7 +522,7 @@ async function startExhibition(options, visitor = false) {
   const exhibitFullscreen = get('exhibit-fullscreen');
   const themeButtons = new Map();
   let renderedRoom;
-  let renderedVillageUrl;
+  let renderedVillageJoin;
   let renderedTheme;
   let renderedReview;
   let pendingMutation = false;
@@ -517,6 +530,7 @@ async function startExhibition(options, visitor = false) {
   let previewOrigin;
   let stopWatching;
   let qrKind;
+  let visitorDisconnected = false;
 
   for (const theme of visitor ? [] : Object.values(THEMES)) {
     const button = element('button', 'theme-button');
@@ -650,22 +664,25 @@ async function startExhibition(options, visitor = false) {
 
   function renderVillageJoin() {
     const url = state.cloud ? '' : state.villageUrl || '';
-    if (renderedVillageUrl === url) return;
-    renderedVillageUrl = url;
+    const qr = joinQrSource(state, 'village');
+    if (renderedVillageJoin?.url === url && renderedVillageJoin.qr === qr) return;
+    renderedVillageJoin = { url, qr };
     get('village-join-section').hidden = !url;
-    get('project-village-card').hidden = !url;
+    const projectCard = get('project-village-card');
+    projectCard.hidden = !qr;
+    projectCard.classList.toggle('project-village-3d-only', state.cloud);
+    if (qr) get('project-village-qr').src = qr;
+    else get('project-village-qr').removeAttribute('src');
     get('village-join-fallback').value = url;
     get('village-join-fallback').hidden = true;
     put('village-copy-status', '');
     const link = get('open-village-link');
-    const images = [get('host-village-qr'), get('project-village-qr')];
     if (url) {
       link.href = url;
-      const qr = joinQrSource(state, 'village');
-      for (const image of images) image.src = qr;
+      get('host-village-qr').src = qr;
     } else {
       link.removeAttribute('href');
-      for (const image of images) image.removeAttribute('src');
+      get('host-village-qr').removeAttribute('src');
     }
   }
 
@@ -893,7 +910,7 @@ async function startExhibition(options, visitor = false) {
     get('samples').checked = !visitor && options.get('samples') !== 'off';
   }
   render();
-  if (separate && options.get('mode') === '3d') get('exhibit-mode-3d').click();
+  if (separate && options.get('mode') === '3d') exhibit.open3D(visitor);
   stopWatching = observeHost();
 
   function observeHost() {
@@ -902,8 +919,20 @@ async function startExhibition(options, visitor = false) {
       stateHandler: (next) => {
         if (!state.cloud || next.room !== state.room || next.revision !== state.revision) render(next);
       },
-      onOpen: () => { if (get('host-connection').textContent !== '연결됨') put('host-connection', '연결됨'); },
-      onError: () => { if (get('host-connection').textContent !== '다시 연결 중…') put('host-connection', '다시 연결 중…'); },
+      onOpen: () => {
+        if (visitorDisconnected) {
+          visitorDisconnected = false;
+          put('project-window-status', '');
+        }
+        if (!visitor && get('host-connection').textContent !== '연결됨') put('host-connection', '연결됨');
+      },
+      onError: () => {
+        if (visitor && !visitorDisconnected) {
+          visitorDisconnected = true;
+          put('project-window-status', '전시관에 다시 연결하고 있어요.');
+        }
+        if (!visitor && get('host-connection').textContent !== '다시 연결 중…') put('host-connection', '다시 연결 중…');
+      },
     });
   }
 }
@@ -961,7 +990,7 @@ async function startStudent() {
   try {
     state = await api('/api/room' + suffix);
   } catch (error) {
-    showLoadingError(error.message);
+    showStudentConnectionError(error);
     return;
   }
   const galleryUrl = '/draw' + suffix + '&view=gallery';

@@ -164,7 +164,9 @@ async function api(request, env, ctx, url) {
     if (pathname === '/api/qr') {
       const permission = await roomCall(ctx, owner.room, origin, '/owner', { ownerHash });
       if (!permission.ok) return permission;
-      const svg = await QRCode.toString(joinUrl(origin, owner.room), { errorCorrectionLevel: 'M', margin: 3 });
+      const studentUrl = joinUrl(origin, owner.room);
+      const target = searchParams.get('kind') === 'village' ? studentUrl + '&view=gallery&mode=3d' : studentUrl;
+      const svg = await QRCode.toString(target, { errorCorrectionLevel: 'M', margin: 3 });
       return new Response(svg, {
         headers: { 'Content-Type': 'image/svg+xml', 'Cache-Control': 'no-store' },
       });

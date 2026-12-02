@@ -319,6 +319,8 @@ html.projecting, html.projecting body { overflow: hidden; }
   font-size: 12px; font-weight: 700; pointer-events: auto;
 }
 .is-projecting .project-qr:hover { border-color: var(--accent); background: var(--surface-hover); }
+.wall[data-exhibit="3d"] .project-qr[data-join-qr="student"],
+.wall[data-exhibit="2d"] .project-village-3d-only { display: none; }
 .project-qr img { width: clamp(69px, 8vw, 130px); height: auto; }
 .is-projecting .project-village-card { border-color: var(--mint); }
 .wall.is-projecting .project-music { position: static; }
