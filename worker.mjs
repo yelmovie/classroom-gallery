@@ -18,6 +18,10 @@ function renderJson(data, status = 200, headers) {
   return response;
 }
 
+function matchesETag(etag, tag) {
+  return etag === tag || etag === 'W/' + tag;
+}
+
 function roomNotFound() {
   return new HttpError(404, '참여 링크가 달라요. 전시 화면의 QR을 다시 찍어 주세요.');
 }
@@ -250,7 +254,7 @@ export class GalleryRoom extends DurableObject {
 
   #hostSnapshot(meta, room, origin, etag, status = 200) {
     const tag = `"${room}-${meta.version}"`;
-    if (etag === tag) {
+    if (matchesETag(etag, tag)) {
       return new Response(null, { status: 304, headers: { ETag: tag, 'Cache-Control': 'no-store' } });
     }
     const drawings = this.sql.exec(`
@@ -270,7 +274,7 @@ export class GalleryRoom extends DurableObject {
   #exhibitionSnapshot(meta, room, etag) {
     const { theme, version: revision } = meta;
     const tag = `"exhibition-${room}-${revision}"`;
-    if (etag === tag) {
+    if (matchesETag(etag, tag)) {
       return new Response(null, { status: 304, headers: { ETag: tag, 'Cache-Control': 'no-store' } });
     }
     const drawings = this.sql.exec(`
