@@ -629,7 +629,7 @@ def plate(meshes,settings):
 
 
 def pose_preview(scene,figures,settings):
-    representatives=[figures[i] for i in (0,6,12,18,24)]
+    representatives=[figures[i] for i in (0,6,12,18,24,4,14)]
     visible=set(representatives)
     for figure in representatives:
         visible.update(figure.children_recursive)
@@ -639,9 +639,9 @@ def pose_preview(scene,figures,settings):
     caption=material("Pose preview caption","f5ddb4",.40)
     label("Pose preview title",settings["title"]+"  /  MOTION",(0,-.68,1.99),.241,caption)
     for i,(figure,action) in enumerate(zip(representatives,ACTS)):
-        x=(i-2)*1.68
+        x=(i-3)*1.58
         figure.location=(x,0,0)
-        figure.rotation_euler.z=(-.20,-.63,-.60,.22,-.19)[i]
+        figure.rotation_euler.z=(-.20,-.63,-.60,.22,-.19,-.35,-.68)[i]
         show_action(figure,action)
         label("Pose "+action,action.capitalize(),(x,-.684,-.28),.147,caption)
     for obj in scene.objects:
@@ -650,7 +650,7 @@ def pose_preview(scene,figures,settings):
             obj.rotation_euler=(Vector((0,0,1.0))-obj.location).to_track_quat("-Z","Y").to_euler()
     scene.camera.location=(0,-17,2.4)
     scene.camera.rotation_euler=(Vector((0,0,.889))-scene.camera.location).to_track_quat("-Z","Y").to_euler()
-    scene.camera.data.ortho_scale=8.9
+    scene.camera.data.ortho_scale=11.7
     scene.render.resolution_x=1536
     scene.render.resolution_y=518
     scene.render.filepath=str(ROOT/".work"/"gameplay"/"art"/f"{settings['title'].lower().replace(' ','-')}-poses.png")

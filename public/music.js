@@ -4,7 +4,9 @@ import { BUILTIN_MUSIC } from './music-library.js';
 const panel = document.getElementById('music-tools');
 const projector = document.getElementById('project-music');
 
-if (panel && projector && !/^\/draw\/?$/.test(location.pathname)) setupMusic(panel, projector);
+if (panel && projector && !/^\/draw\/?$/.test(location.pathname) && new URLSearchParams(location.search).get('view') !== 'qr') {
+  setupMusic(panel, projector);
+}
 
 function openSavedLibrary() {
   if (!window.indexedDB) return Promise.resolve(null);
@@ -49,7 +51,11 @@ function setupMusic(panel, projector) {
       <label>곡 선택<select data-track></select></label>
       <button type="button" class="button button-primary" data-play>재생</button>
       <label class="music-volume">음량 <input type="range" min="0" max="100" value="20"></label>
-      <label class="music-repeat"><input type="checkbox" checked> 이 곡 반복</label>
+      <label>반복 재생<select data-repeat>
+        <option value="one">한 곡 반복</option>
+        <option value="all">전체 반복</option>
+        <option value="off">반복 안 함</option>
+      </select></label>
     </div>
     <p class="small-message" role="status">이 테마에 등록된 곡이 없어요.</p>`;
   projector.classList.add('project-music');
@@ -57,7 +63,6 @@ function setupMusic(panel, projector) {
   projectPlay.type = 'button';
   projectPlay.className = 'button button-secondary';
   projectPlay.hidden = true;
-  projector.append(projectPlay);
 
   const find = (selector) => panel.querySelector(selector);
   const trackList = find('[data-track]');
@@ -65,10 +70,16 @@ function setupMusic(panel, projector) {
   const player = find('.music-player');
   const status = find('[role=status]');
   const volume = find('input[type=range]');
+  const repeat = find('[data-repeat]');
+  const projectRepeat = repeat.cloneNode(true);
+  projectRepeat.setAttribute('aria-label', '반복 재생');
+  projectRepeat.hidden = true;
+  projector.append(projectPlay, projectRepeat);
+
   const audio = new Audio();
   audio.preload = 'none';
   audio.volume = 0.2;
-  audio.loop = true;
+  audio.loop = repeat.value === 'one';
   const library = openSavedLibrary().catch(() => null);
   const savedByTheme = new Map();
   let currentTheme;
@@ -77,6 +88,7 @@ function setupMusic(panel, projector) {
   let source;
   let objectURL;
   let ducking = false;
+  let previewOpen = false;
 
   function applyVolume() {
     audio.volume = Number(volume.value) / 100 * (ducking ? 0.35 : 1);
@@ -115,6 +127,7 @@ function setupMusic(panel, projector) {
     trackList.value = track?.key ?? '';
     player.hidden = !track;
     projectPlay.hidden = !track;
+    projectRepeat.hidden = !track;
   }
 
   function trackGroup(label, songs) {
@@ -155,13 +168,8 @@ function setupMusic(panel, projector) {
     status.textContent = '이 곡을 재생할 수 없어요. 연결을 확인한 뒤 다시 시도해 주세요.';
   }
 
-  async function togglePlayback() {
+  async function playCurrent() {
     if (!currentTrack) return;
-    if (!audio.paused && !audio.ended) {
-      setDucking(false);
-      audio.pause();
-      return;
-    }
     if (!source) {
       if (currentTrack.file) objectURL = URL.createObjectURL(currentTrack.file);
       source = objectURL ?? currentTrack.src;
@@ -170,10 +178,23 @@ function setupMusic(panel, projector) {
     const playingSource = source;
     try {
       await audio.play();
-      if (source === playingSource) showTrackCount();
+      if (source === playingSource) {
+        setDucking(previewOpen && !audio.paused);
+        showTrackCount();
+      }
     } catch (error) {
       if (source === playingSource && error.name !== 'AbortError') reportPlaybackError();
     }
+  }
+
+  function togglePlayback() {
+    if (audio.paused || audio.ended) void playCurrent();
+    else audio.pause();
+  }
+
+  function setRepeat(mode) {
+    repeat.value = projectRepeat.value = mode;
+    audio.loop = mode === 'one';
   }
 
   trackList.addEventListener('change', () => {
@@ -186,17 +207,25 @@ function setupMusic(panel, projector) {
     ducking = false;
     applyVolume();
   });
-  find('input[type=checkbox]').addEventListener('change', (event) => { audio.loop = event.target.checked; });
+  repeat.addEventListener('change', () => setRepeat(repeat.value));
+  projectRepeat.addEventListener('change', () => setRepeat(projectRepeat.value));
   for (const type of ['play', 'pause', 'ended']) audio.addEventListener(type, () => {
     if (audio.paused || audio.ended) setDucking(false);
     syncPlayback();
+  });
+  audio.addEventListener('ended', () => {
+    if (!audio.ended || repeat.value !== 'all' || !tracks.length) return;
+    const index = tracks.indexOf(currentTrack);
+    selectTrack(tracks[(index + 1) % tracks.length]);
+    void playCurrent();
   });
   audio.addEventListener('error', () => {
     if (source && audio.error) reportPlaybackError();
   });
   window.addEventListener('gallery-theme', (event) => { void switchTheme(event.detail); });
   window.addEventListener('gallery-preview', (event) => {
-    setDucking(event.detail && !audio.paused && !audio.ended);
+    previewOpen = event.detail;
+    setDucking(previewOpen && !audio.paused && !audio.ended);
   });
   window.addEventListener('gallery-stop-music', () => audio.pause());
   window.addEventListener('pagehide', () => audio.pause());

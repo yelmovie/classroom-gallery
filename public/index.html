@@ -16,6 +16,7 @@
       <div class="brand"><span class="brand-mark" data-icon="spark" aria-hidden="true"></span><span>우리 반 그림전</span></div>
       <div id="host-actions" class="top-actions" hidden>
         <a id="try-link" class="button button-secondary" href="/draw" target="_blank" rel="noopener"><span data-icon="brush" aria-hidden="true"></span><span>학생 화면</span></a>
+        <button id="open-exhibit-window" class="button button-secondary" type="button"><span data-icon="popup" aria-hidden="true"></span><span>전시 새 창</span></button>
         <button id="project-button" class="button button-primary" type="button"><span data-icon="expand" aria-hidden="true"></span><span>전시 모드</span></button>
       </div>
       <span id="draw-eyeline" class="draw-eyeline" hidden>작품 만들기</span>
@@ -47,8 +48,11 @@
           </div>
           <div class="wall-project-controls">
             <div id="project-music"></div>
-            <button type="button" id="exit-project" class="button button-secondary exit-project"><span data-icon="shrink" aria-hidden="true"></span>전시 모드 닫기</button>
+            <button type="button" id="open-exhibit-from-stage" class="button button-secondary project-window-button"><span data-icon="popup" aria-hidden="true"></span>새 창으로 분리</button>
+            <button type="button" id="exhibit-fullscreen" class="button button-secondary" hidden><span data-icon="expand" aria-hidden="true"></span><span id="exhibit-fullscreen-label">전체 화면</span></button>
+            <button type="button" id="exit-project" class="button button-secondary exit-project"><span data-icon="shrink" aria-hidden="true"></span><span id="exit-project-label">전시 모드 닫기</span></button>
           </div>
+          <p id="project-window-status" class="exhibit-status project-window-status" role="status"></p>
         </div>
         <div class="wall-heading">
           <span id="wall-occasion" class="wall-occasion">크리스마스</span>
@@ -78,16 +82,27 @@
             </div>
           </div>
           <div class="project-qr-group">
-            <div class="project-qr">
-              <img id="project-qr" alt="학생 작품 만들기 QR 코드" width="88" height="88">
+            <button type="button" class="project-qr" data-join-qr="student" aria-label="학생 참여 QR 크게 보기" aria-haspopup="dialog" aria-controls="qr-dialog">
+              <img id="project-qr" alt="" width="88" height="88">
               <span>작품 보내기</span>
-            </div>
-            <div id="project-village-card" class="project-qr project-village-card" hidden>
-              <img id="project-village-qr" alt="학교 Wi-Fi 3D 마을 입장 QR 코드" width="88" height="88">
+            </button>
+            <button type="button" id="project-village-card" class="project-qr project-village-card" data-join-qr="village" aria-label="3D 마을 입장 QR 크게 보기" aria-haspopup="dialog" aria-controls="qr-dialog" hidden>
+              <img id="project-village-qr" alt="" width="88" height="88">
               <span>3D 마을 입장</span>
-            </div>
+            </button>
           </div>
         </div>
+        <dialog id="qr-dialog" class="preview-dialog qr-dialog" aria-labelledby="qr-title">
+          <div class="viewer-header">
+            <h2 id="qr-title"></h2>
+            <form method="dialog"><button class="button button-secondary" type="submit" autofocus>닫기</button></form>
+          </div>
+          <img id="qr-enlarged" class="large-qr" width="512" height="512" alt="참여 QR 코드">
+          <div class="qr-dialog-actions">
+            <button id="open-qr-window" class="button button-primary" type="button"><span data-icon="popup" aria-hidden="true"></span>QR 새 창</button>
+            <p id="qr-dialog-status" class="small-message" role="status"></p>
+          </div>
+        </dialog>
         <dialog id="gallery-dialog" class="preview-dialog gallery-dialog" aria-labelledby="gallery-title">
           <div class="viewer-header">
             <h2 id="gallery-title">전시 작품</h2>
@@ -97,7 +112,7 @@
         </dialog>
         <dialog id="preview-dialog" class="preview-dialog" aria-labelledby="preview-title">
           <div class="viewer-header">
-            <h2 id="preview-title">작품 자세히 보기</h2>
+            <div><h2 id="preview-title">작품 자세히 보기</h2><p id="preview-artist" class="artist-tag" hidden></p></div>
             <form method="dialog"><button class="button button-secondary" type="submit">닫기</button></form>
           </div>
           <div id="preview-content" class="preview-content" tabindex="0">
@@ -135,7 +150,9 @@
       <section class="rail-section join-section" aria-labelledby="join-heading">
         <h2 id="join-heading">학생 참여</h2>
         <div class="join-body">
-          <img id="host-qr" class="host-qr" width="92" height="92" alt="학생 작품 만들기 QR 코드">
+          <button type="button" class="host-qr-trigger" data-join-qr="student" aria-label="학생 참여 QR 크게 보기" aria-haspopup="dialog" aria-controls="qr-dialog">
+            <img id="host-qr" class="host-qr" width="92" height="92" alt="">
+          </button>
           <div><p id="join-instructions">같은 Wi-Fi에서 QR을 찍어 참여해요.</p>
             <button type="button" class="link-button" id="copy-link"><span data-icon="link" aria-hidden="true"></span>링크 복사</button>
           </div>
@@ -147,7 +164,9 @@
       <section id="village-join-section" class="rail-section join-section" aria-labelledby="village-join-heading" hidden>
         <h2 id="village-join-heading">학교 Wi-Fi 3D 마을</h2>
         <div class="join-body">
-          <img id="host-village-qr" class="host-qr" width="92" height="92" alt="학교 Wi-Fi 3D 마을 입장 QR 코드">
+          <button type="button" class="host-qr-trigger" data-join-qr="village" aria-label="3D 마을 입장 QR 크게 보기" aria-haspopup="dialog" aria-controls="qr-dialog">
+            <img id="host-village-qr" class="host-qr" width="92" height="92" alt="">
+          </button>
           <div>
             <p>같은 Wi-Fi에서 QR을 찍어요.<br>주제마다 최대 30명이 함께 걸어요.</p>
             <a id="open-village-link" class="link-button" target="_blank" rel="noopener">3D 마을 열기</a>
@@ -168,12 +187,24 @@
     </aside>
   </main>
 
+  <main id="qr-window" class="qr-window" aria-labelledby="qr-window-title" hidden>
+    <h1 id="qr-window-title"></h1>
+    <img id="qr-window-image" class="large-qr" width="512" height="512" alt="참여 QR 코드">
+    <p id="qr-window-status" class="small-message" role="status"></p>
+    <button type="button" id="qr-window-close" class="button button-secondary">닫기</button>
+  </main>
+
   <main id="student" class="student" hidden>
     <section class="student-intro" aria-labelledby="student-theme">
       <p id="student-occasion" class="student-occasion"></p>
       <h1 id="student-theme"></h1>
       <p id="student-question"></p>
     </section>
+    <a id="student-village-link" class="student-village-card" target="_blank" rel="noopener" hidden>
+      <span data-icon="walk" aria-hidden="true"></span>
+      <span><strong>3D 마을로 들어가기</strong><small>친구들과 전시 작품 둘러보기</small></span>
+      <span data-icon="popup" aria-hidden="true"></span>
+    </a>
     <div class="compose-modes" aria-label="작품 만드는 방법">
       <button id="drawing-mode" type="button" class="compose-mode" aria-pressed="true" aria-controls="drawing-panel"><span data-icon="brush" aria-hidden="true"></span>그림 그리기</button>
       <button id="writing-mode" type="button" class="compose-mode" aria-pressed="false" aria-controls="writing-panel"><span data-icon="chat" aria-hidden="true"></span>글 쓰기</button>
@@ -194,10 +225,13 @@
       <label id="writing-label" for="student-message">떠오르는 생각을 적어 보세요</label>
       <textarea id="student-message" rows="6" maxlength="320" aria-describedby="writing-hint writing-count"></textarea>
       <div class="writing-meta">
-        <p id="writing-hint">이름, 전화번호 같은 개인정보는 쓰지 않아요.</p>
+        <p id="writing-hint">실명, 전화번호 같은 개인정보는 쓰지 않아요.</p>
         <span id="writing-count">0 / 160자</span>
       </div>
     </section>
+    <label for="artist-name" class="student-artist">작품 이름표 <span>선택</span>
+      <input id="artist-name" type="text" maxlength="16" placeholder="별명 또는 번호" autocomplete="off">
+    </label>
     <p id="student-contents" class="student-contents">그림, 글 또는 둘 다 보낼 수 있어요.</p>
     <p id="student-status" class="student-status" role="status"></p>
     <button id="send-drawing" type="button" class="button send-button" disabled><span data-icon="send" aria-hidden="true"></span><span>작품 보내기</span></button>

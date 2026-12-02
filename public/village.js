@@ -10,6 +10,7 @@ const scene = byId('village-scene');
 const directions = [...document.querySelectorAll('[data-village-direction]')];
 const sitButton = byId('village-sit');
 const cheerButton = byId('village-cheer');
+const jumpButton = byId('village-jump');
 const camera = byId('village-camera');
 const mode = byId('village-control-mode');
 const retry = byId('village-retry');
@@ -221,6 +222,10 @@ function isEditing(target = document.activeElement) {
     byId('village-music').contains(target) || Boolean(target?.closest?.('input, textarea, select, [contenteditable="true"]'));
 }
 
+function performingPose(current) {
+  return current?.action === 'jump' || current?.action === 'place';
+}
+
 function inputVector(current = visit) {
   const active = new Set([...pressedKeys.values(), ...pressedPointers.values()]);
   let x = 0, z = 0;
@@ -240,13 +245,14 @@ function clearInput(current = visit) {
 }
 
 function updateMovement(current) {
-  const enabled = canAct(current) && !document.hidden && !isEditing();
+  const canMove = canAct(current) && !performingPose(current);
+  const enabled = canMove && !document.hidden && !isEditing();
   if (enabled !== current.movementEnabled) {
     current.movementEnabled = enabled;
     if (!enabled) clearInput(current);
     current.renderer?.setMovementEnabled(enabled);
   }
-  const disabled = !canAct(current) || mode.value === 'tap';
+  const disabled = !canMove || mode.value === 'tap';
   for (const button of directions) button.setAttribute('aria-disabled', String(disabled));
 }
 
@@ -262,8 +268,10 @@ function controls(current) {
   }
   const allowed = canAct(current);
   if (seconds) current.pendingMove = undefined;
-  sitButton.disabled = !allowed;
-  cheerButton.disabled = !allowed;
+  const poseDisabled = !allowed || performingPose(current);
+  sitButton.disabled = poseDisabled;
+  cheerButton.disabled = poseDisabled;
+  jumpButton.disabled = poseDisabled;
   const seated = current.action === 'sit';
   put('village-sit', seated ? '일어서기' : '앉기');
   sitButton.setAttribute('aria-pressed', String(seated));
@@ -274,9 +282,11 @@ function controls(current) {
 }
 
 function sceneStatus(current) {
-  put('village-scene-status', current.connected
-    ? current.renderer ? '' : '마을 장면을 열고 있어요.'
-    : '마을과 다시 연결하는 중이에요.');
+  let message = '';
+  if (!current.connected) message = '마을과 다시 연결하는 중이에요.';
+  else if (!current.renderer) message = '마을 장면을 열고 있어요.';
+  else if (current.action === 'place') message = current.poseGift === 'candy' ? '사탕을 놓았어요.' : '초콜릿을 놓았어요.';
+  put('village-scene-status', message);
 }
 
 function failVisit(current, text) {
@@ -426,6 +436,7 @@ function applyState(current, next) {
   readClock(current, next);
   const self = current.players.find((player) => player.id === current.id);
   current.action = next.action ?? self?.action ?? 'idle';
+  current.poseGift = self?.poseGift;
   const profile = villageCharacter(current.theme, self?.variant);
   put('village-character-name', profile?.name ?? '마을 친구');
   put('village-character-role', profile?.role ?? '');
@@ -452,7 +463,7 @@ function processConnectionError(current, error) {
 function schedulePoll(current) {
   if (visit !== current) return;
   clearTimeout(current.pollTimer);
-  current.pollTimer = setTimeout(() => void poll(current), 800);
+  current.pollTimer = setTimeout(() => void poll(current), performingPose(current) ? 300 : 800);
 }
 
 async function poll(current) {
@@ -563,7 +574,7 @@ async function command(current, path, body, apply = applyState) {
 
 async function setPose(action) {
   const current = visit;
-  if (!current) return;
+  if (!current || performingPose(current)) return;
   try { await command(current, 'action', { action }); } catch (error) {
     if (visit === current && error instanceof VillageError) put('village-scene-status', error.message);
   }
@@ -623,8 +634,10 @@ function resetAppreciationComposer() {
 function renderAppreciation(drawing) {
   const appreciation = drawing.appreciation;
   const gifts = appreciation?.gifts;
-  const kinds = [['star', '별'], ['flower', '꽃'], ['heart', '하트']]
-    .filter(([id]) => gifts?.[id] > 0).map(([id, label]) => label + ' ' + gifts[id] + '개');
+  const kinds = giftTypes.flatMap((button) => {
+    const count = gifts?.[button.dataset.villageGift];
+    return count > 0 ? [button.textContent + ' ' + count + '개'] : [];
+  });
   put('village-art-gift-count', '받은 선물 ' + (appreciation?.giftCount ?? 0) + '개' + (kinds.length ? ' (' + kinds.join(', ') + ')' : ''));
   const list = byId('village-art-comments');
   const comments = appreciation?.comments ?? [];
@@ -645,6 +658,7 @@ function syncArtScene(current, revision) {
 }
 
 function applyAppreciation(current, result) {
+  if (result.presence) applyState(current, result.presence);
   if (Number.isInteger(result.giftsRemaining)) current.giftsRemaining = result.giftsRemaining;
   current.artMutationRevision = Math.max(current.artMutationRevision ?? 0, result.revision);
   const existing = current.artworks.get(result.drawingId);
@@ -670,7 +684,8 @@ async function appreciate(current, path, value, statusId) {
     if (!(await command(current, path, body, applyAppreciation))) return false;
     current.appreciationAttempts.delete(key);
     if (visit === current && current.artId === drawingId) {
-      artStatus(statusId, path === 'gift' ? '선물을 놓았어요.' : '칭찬을 남겼어요.');
+      if (path === 'gift' && (value === 'chocolate' || value === 'candy')) artDialog.close();
+      else artStatus(statusId, path === 'gift' ? '선물을 놓았어요.' : '칭찬을 남겼어요.');
     }
     return true;
   } catch (error) {
@@ -705,14 +720,20 @@ function showArtGallery(current) {
   for (const drawing of current.artworks.values()) {
     const button = document.createElement('button');
     button.type = 'button';
-    button.setAttribute('aria-label', '작품 ' + (++index) + ' 열기');
+    const label = '작품 ' + (++index);
+    button.setAttribute('aria-label', (drawing.artistName ? drawing.artistName + '의 ' + label : label) + ' 열기');
     const thumbnail = document.createElement('canvas');
     thumbnail.width = thumbnail.height = 96;
     thumbnail.setAttribute('aria-hidden', 'true');
     paintDrawing(thumbnail, drawing);
     const title = document.createElement('span');
-    title.textContent = drawing.message || '작품 ' + index;
+    title.textContent = drawing.message || label;
     button.append(thumbnail, title);
+    if (drawing.artistName) {
+      const credit = document.createElement('small');
+      credit.textContent = drawing.artistName;
+      button.append(credit);
+    }
     button.addEventListener('click', () => openArtwork(current, drawing.id));
     entries.append(button);
   }
@@ -741,7 +762,7 @@ function openArtwork(current, id) {
   }
   current.viewed.add(drawing.id);
   updateArtworkCount(current);
-  put('village-art-title', '친구의 작품');
+  put('village-art-title', drawing.artistName ? drawing.artistName + '의 작품' : '친구의 작품');
   byId('village-art-gallery').hidden = true;
   byId('village-art-detail').hidden = false;
   const canvas = byId('village-art-canvas');
@@ -879,7 +900,7 @@ retry.addEventListener('click', () => void loadLobby());
 for (const button of directions) {
   const direction = button.dataset.villageDirection;
   button.addEventListener('pointerdown', (event) => {
-    if (event.button !== 0 || !canAct(visit) || mode.value === 'tap') return;
+    if (event.button !== 0 || !visit?.movementEnabled || mode.value === 'tap') return;
     event.preventDefault();
     button.focus({ preventScroll: true });
     button.setPointerCapture?.(event.pointerId);
@@ -893,7 +914,7 @@ for (const button of directions) {
   button.addEventListener('pointercancel', release);
   button.addEventListener('lostpointercapture', release);
   button.addEventListener('click', (event) => {
-    if (event.detail || !canAct(visit) || mode.value === 'tap' || isEditing()) return;
+    if (event.detail || !visit?.movementEnabled || mode.value === 'tap' || isEditing()) return;
     const key = 'direction-button';
     pressedKeys.set(key, direction);
     inputVector();
@@ -906,6 +927,7 @@ for (const button of directions) {
 }
 sitButton.addEventListener('click', () => void setPose(visit?.action === 'sit' ? 'idle' : 'sit'));
 cheerButton.addEventListener('click', () => void setPose('cheer'));
+jumpButton.addEventListener('click', () => void setPose('jump'));
 byId('village-rotate-left').addEventListener('click', () => visit?.renderer?.rotateCamera(-1));
 byId('village-rotate-right').addEventListener('click', () => visit?.renderer?.rotateCamera(1));
 byId('village-camera-height').addEventListener('click', () => visit?.renderer?.cycleCameraHeight());
@@ -1027,13 +1049,18 @@ byId('village-leave').addEventListener('click', () => {
 document.addEventListener('keydown', (event) => {
   if (!visit?.renderer || isEditing(event.target) || event.altKey || event.ctrlKey || event.metaKey) return;
   const key = event.key.toLowerCase();
+  if (key === ' ' && !event.target?.closest?.('button, a, summary')) {
+    event.preventDefault();
+    if (!event.repeat && !jumpButton.disabled) void setPose('jump');
+    return;
+  }
   if ((key === 'q' || key === 'e') && !event.repeat) {
     event.preventDefault();
     visit.renderer.rotateCamera(key === 'q' ? -1 : 1);
     return;
   }
   const direction = keyDirection[key];
-  if (!direction || !canAct(visit) || mode.value === 'tap') return;
+  if (!direction || !visit.movementEnabled || mode.value === 'tap') return;
   event.preventDefault();
   if (pressedKeys.has(key)) return;
   pressedKeys.set(key, direction);

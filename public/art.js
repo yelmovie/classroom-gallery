@@ -477,8 +477,12 @@ export function createWall(canvas, onSelectDrawing) {
       const dy = point.y - y
       const cos = Math.cos(rotation)
       const sin = Math.sin(rotation)
-      const paperX = (0.5 + (dx * cos + dy * sin) / size) * PAPER_SIZE
-      const paperY = (0.5 + (dy * cos - dx * sin) / size) * PAPER_SIZE
+      const localX = dx * cos + dy * sin
+      const localY = dy * cos - dx * sin
+      const { nameTag } = hitTargets[index]
+      if (nameTag && Math.abs(localX) <= nameTag.width / 2 && localY >= nameTag.y && localY <= nameTag.y + nameTag.height) return drawing
+      const paperX = (0.5 + localX / size) * PAPER_SIZE
+      const paperY = (0.5 + localY / size) * PAPER_SIZE
       if (paperX < 0 || paperY < 0 || paperX > PAPER_SIZE || paperY > PAPER_SIZE) continue
       const textOnly = hasOnlyMessage(drawing)
       if (containsPaper(textOnly ? 'note' : drawing.template, paperX, paperY) ||
@@ -570,6 +574,24 @@ export function createWall(canvas, onSelectDrawing) {
       ctx.shadowOffsetY = 7
       ctx.shadowBlur = 13
       ctx.drawImage(tile(drawing), -size / 2, -size / 2, size, size)
+      let nameTag
+      if (drawing.artistName) {
+        const fontSize = Math.max(11, Math.min(24, size * 0.14))
+        ctx.font = `800 ${fontSize}px "Apple SD Gothic Neo", "Noto Sans KR", system-ui, sans-serif`
+        const tagWidth = Math.min(size, ctx.measureText(drawing.artistName).width + 16)
+        const tagHeight = fontSize + 8
+        const tagY = size * 0.48 - tagHeight
+        nameTag = { width: tagWidth, height: tagHeight, y: tagY }
+        ctx.shadowColor = 'transparent'
+        ctx.fillStyle = '#b5d6c5'
+        ctx.beginPath()
+        ctx.roundRect(-tagWidth / 2, tagY, tagWidth, tagHeight, 5)
+        ctx.fill()
+        ctx.fillStyle = '#232f29'
+        ctx.textAlign = 'center'
+        ctx.textBaseline = 'middle'
+        ctx.fillText(drawing.artistName, 0, tagY + tagHeight / 2, Math.max(1, tagWidth - 12))
+      }
       ctx.restore()
 
       if (clickable && drawing.status === 'published' && appear > 0.25) {
@@ -579,6 +601,7 @@ export function createWall(canvas, onSelectDrawing) {
         target.y = y
         target.size = size
         target.rotation = rotation
+        target.nameTag = nameTag
         hitTargets[hitCount++] = target
       }
     }

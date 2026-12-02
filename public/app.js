@@ -12,6 +12,7 @@ const iconPaths = {
   right: '<path d="m9 6 6 6-6 6"/>',
   expand: '<path d="M9 3H3v6m12-6h6v6M3 15v6h6m12-6v6h-6"/>',
   shrink: '<path d="M3 9h6V3m6 0v6h6m-18 6h6v6m6 0v-6h6"/>',
+  popup: '<path d="M13 4h7v7m0-7-9 9m6-1v7H5V7h7"/>',
   chat: '<path d="M4 5h16v11h-8l-4 4v-4H4z"/><path d="M8 10h8m-8 3h5"/>',
   check: '<path d="m5 12 4 4L19 6"/>',
   link: '<path d="m10 13 4-4m-5 7-2 2a3.5 3.5 0 0 1-5-5l5-5a3.5 3.5 0 0 1 5 0m0 7a3.5 3.5 0 0 0 5 0l5-5a3.5 3.5 0 0 0-5-5l-2 2"/>',
@@ -140,6 +141,72 @@ function showLoadingError(message, link) {
   put('loading', message);
   if (link) {
     get('loading').append(document.createElement('br'), link);
+  }
+}
+
+function showDisplayError(error) {
+  const back = element('a', '', '교사 화면으로 돌아가기');
+  back.href = '/';
+  const expired = [401, 403].includes(error.status);
+  showLoadingError(expired ? '교사 화면에서 참여할 수업을 먼저 열어 주세요.' : '화면을 불러올 수 없어요. 연결을 확인해 주세요.', back);
+}
+
+function openDisplayWindow(view, options, size) {
+  const url = new URL('/', location.origin);
+  url.search = new URLSearchParams({ view, ...options });
+  return window.open(url, 'classroom-gallery-' + view, 'popup,resizable,scrollbars,' + size);
+}
+
+function closeDisplayWindow() {
+  if (window.opener) window.close();
+  else location.assign('/');
+}
+
+function joinQrSource(state, kind) {
+  const query = new URLSearchParams({ room: state.room });
+  if (kind === 'village') {
+    if (state.cloud || !state.villageUrl) return '';
+    query.set('kind', 'village');
+  }
+  return '/api/qr?' + query;
+}
+
+function joinQrTitle(kind) {
+  return kind === 'village' ? '3D 마을 입장 QR' : '학생 참여 QR';
+}
+
+async function startQrWindow(kind) {
+  document.body.classList.add('display-window');
+  const title = joinQrTitle(kind);
+  document.title = title + ' · 우리 반 그림전';
+  put('qr-window-title', title);
+  get('qr-window-close').addEventListener('click', closeDisplayWindow);
+  const image = get('qr-window-image');
+  let currentState;
+
+  function render(state) {
+    currentState = state;
+    const source = joinQrSource(state, kind);
+    if (source && image.getAttribute('src') !== source) image.src = source;
+    image.hidden = !source;
+    put('qr-window-status', source ? '' : '이 수업에서는 3D 마을 입장 QR을 사용할 수 없어요.');
+  }
+
+  try {
+    const state = await api('/api/host');
+    render(state);
+    get('qr-window').hidden = false;
+    get('loading').hidden = true;
+    watchState({
+      cloud: state.cloud, statePath: '/api/host', eventPath: '/api/events', interval: 1500,
+      stateHandler: render, onOpen: () => render(currentState), onError: () => {
+        image.removeAttribute('src');
+        image.hidden = true;
+        put('qr-window-status', '수업 연결을 확인하고 있어요.');
+      },
+    });
+  } catch (error) {
+    showDisplayError(error);
   }
 }
 
@@ -392,11 +459,20 @@ function createTeacherExhibit(wall, canvasWall, onRead) {
   };
 }
 
-async function startHost() {
+async function startHost(options) {
+  const separate = options.get('view') === 'exhibit';
+  if (separate) {
+    document.body.classList.add('display-window', 'exhibit-window');
+    document.title = '전시 화면 · 우리 반 그림전';
+  }
   let state;
   try {
     state = await api('/api/host');
   } catch (error) {
+    if (separate) {
+      showDisplayError(error);
+      return;
+    }
     if (error.status !== 401) {
       const reload = element('a', '', '다시 불러오기');
       reload.href = '/';
@@ -415,6 +491,9 @@ async function startHost() {
   const reviewMode = get('review-mode');
   const previewDialog = get('preview-dialog');
   const galleryDialog = get('gallery-dialog');
+  const qrDialog = get('qr-dialog');
+  const exitProjectButton = get('exit-project');
+  const exhibitFullscreen = get('exhibit-fullscreen');
   const themeButtons = new Map();
   let renderedRoom;
   let renderedVillageUrl;
@@ -424,6 +503,7 @@ async function startHost() {
   let previewId;
   let previewOrigin;
   let stopWatching;
+  let qrKind;
 
   for (const theme of Object.values(THEMES)) {
     const button = element('button', 'theme-button');
@@ -453,6 +533,10 @@ async function startHost() {
     return drawing.message ? templateLabel + ' 그림과 글' : templateLabel + ' 그림';
   }
 
+  function drawingDetailsLabel(drawing) {
+    return [drawing.artistName, drawingLabel(drawing), '자세히 보기'].filter(Boolean).join(' ');
+  }
+
   function openPreview(drawing, origin = {}) {
     const current = state.drawings.find(({ id, theme }) => id === drawing.id && theme === state.theme);
     if (!current) return;
@@ -471,6 +555,8 @@ async function startHost() {
     canvas.hidden = !hasDrawing;
     writing.hidden = !hasWriting;
     put('preview-title', drawingLabel(current));
+    put('preview-artist', current.artistName ?? '');
+    get('preview-artist').hidden = !current.artistName;
     writing.textContent = current.message || '';
     if (hasDrawing) paintDrawing(canvas, { ...current, message: '' });
     syncPreviewNavigation();
@@ -504,8 +590,9 @@ async function startHost() {
       item.dataset.drawingId = drawing.id;
       const words = drawing.message;
       item.append(drawingThumb(drawing, 96), element('strong', '', drawingLabel(drawing)));
+      if (drawing.artistName) item.append(element('span', 'artist-tag', drawing.artistName));
       if (words) item.append(element('span', 'gallery-excerpt', words));
-      item.setAttribute('aria-label', (index + 1) + '번째 ' + drawingLabel(drawing) + ' 자세히 보기');
+      item.setAttribute('aria-label', (index + 1) + '번째 ' + drawingDetailsLabel(drawing));
       item.addEventListener('click', () => openPreview(drawing, { gallery: true }));
       return item;
     });
@@ -521,8 +608,9 @@ async function startHost() {
       const label = drawingLabel(drawing);
       const preview = element('button', 'review-preview');
       const caption = element('span', 'review-caption');
-      preview.setAttribute('aria-label', label + ' 자세히 보기');
+      preview.setAttribute('aria-label', drawingDetailsLabel(drawing));
       caption.append(element('strong', '', label));
+      if (drawing.artistName) caption.append(element('span', 'artist-tag', drawing.artistName));
       if (drawing.message) caption.append(element('span', 'review-excerpt', drawing.message));
       preview.append(drawingThumb(drawing, 72), caption);
       preview.addEventListener('click', () => openPreview(drawing, { trigger: preview }));
@@ -560,7 +648,7 @@ async function startHost() {
     const images = [get('host-village-qr'), get('project-village-qr')];
     if (url) {
       link.href = url;
-      const qr = '/api/qr?kind=village&room=' + encodeURIComponent(state.room);
+      const qr = joinQrSource(state, 'village');
       for (const image of images) image.src = qr;
     } else {
       link.removeAttribute('href');
@@ -578,7 +666,7 @@ async function startHost() {
     const showSamples = get('samples').checked;
     if (renderedRoom !== state.room) {
       renderedRoom = state.room;
-      for (const id of ['host-qr', 'project-qr']) get(id).src = '/api/qr?room=' + encodeURIComponent(state.room);
+      for (const id of ['host-qr', 'project-qr']) get(id).src = joinQrSource(state, 'student');
       get('try-link').href = state.joinUrl;
       get('join-fallback').value = state.joinUrl;
       get('join-fallback').hidden = true;
@@ -587,6 +675,7 @@ async function startHost() {
       put('join-instructions', state.cloud ? '인터넷에 연결하고 QR을 찍어 참여해요.' : '같은 Wi-Fi에서 QR을 찍어 참여해요.');
       if (previewDialog.open) previewDialog.close();
       if (galleryDialog.open) galleryDialog.close();
+      if (qrDialog.open) qrDialog.close();
     }
     renderVillageJoin();
     if (renderedTheme !== theme.id) {
@@ -649,26 +738,77 @@ async function startHost() {
   function finishProject() {
     wall.classList.remove('is-projecting');
     document.documentElement.classList.remove('projecting');
-    if (!previewDialog.open && !galleryDialog.open) get('project-button').focus();
+    if (!previewDialog.open && !galleryDialog.open && !qrDialog.open) get('project-button').focus();
+  }
+
+  function enterProject() {
+    wall.classList.add('is-projecting');
+    document.documentElement.classList.add('projecting');
   }
 
   get('project-button').addEventListener('click', async () => {
-    wall.classList.add('is-projecting');
-    document.documentElement.classList.add('projecting');
-    get('exit-project').focus();
+    enterProject();
+    exitProjectButton.focus();
     if (wall.requestFullscreen) {
       try { await wall.requestFullscreen(); } catch { /* Use the fixed-size presentation view. */ }
     }
   });
-  get('exit-project').addEventListener('click', () => {
-    if (document.fullscreenElement === wall) document.exitFullscreen().catch(finishProject);
+
+  async function leaveProject() {
+    if (document.fullscreenElement === wall) await document.exitFullscreen().catch(finishProject);
     else finishProject();
+  }
+
+  async function detachProject() {
+    const popup = openDisplayWindow('exhibit', {
+      mode: wall.dataset.exhibit,
+      samples: get('samples').checked ? 'on' : 'off',
+    }, 'width=1180,height=760');
+    put('project-window-status', popup ? '' : '팝업을 허용하고 전시 창을 다시 열어 주세요.');
+    if (!popup) return;
+    if (wall.classList.contains('is-projecting')) await leaveProject();
+    popup.focus();
+  }
+
+  get('open-exhibit-window').addEventListener('click', detachProject);
+  get('open-exhibit-from-stage').addEventListener('click', detachProject);
+  exitProjectButton.addEventListener('click', separate ? closeDisplayWindow : leaveProject);
+  exhibitFullscreen.addEventListener('click', async () => {
+    try {
+      if (document.fullscreenElement === wall) await document.exitFullscreen();
+      else await wall.requestFullscreen();
+      put('project-window-status', '');
+    } catch {
+      put('project-window-status', '이 브라우저에서 전체 화면을 열 수 없어요.');
+    }
   });
   document.addEventListener('fullscreenchange', () => {
+    if (separate) {
+      put('exhibit-fullscreen-label', document.fullscreenElement === wall ? '전체 화면 종료' : '전체 화면');
+      return;
+    }
     if (!document.fullscreenElement && wall.classList.contains('is-projecting')) finishProject();
   });
   document.addEventListener('keydown', (event) => {
-    if (event.key === 'Escape' && !previewDialog.open && !galleryDialog.open && !document.fullscreenElement && wall.classList.contains('is-projecting')) finishProject();
+    if (event.key === 'Escape' && !separate && !previewDialog.open && !galleryDialog.open && !qrDialog.open && !document.fullscreenElement && wall.classList.contains('is-projecting')) finishProject();
+  });
+  for (const trigger of document.querySelectorAll('[data-join-qr]')) {
+    trigger.addEventListener('click', () => {
+      qrKind = trigger.dataset.joinQr;
+      const source = joinQrSource(state, qrKind);
+      if (!source) return;
+      put('qr-title', joinQrTitle(qrKind));
+      put('qr-dialog-status', '');
+      get('qr-enlarged').src = source;
+      qrDialog.showModal();
+    });
+  }
+  get('open-qr-window').addEventListener('click', () => {
+    const popup = openDisplayWindow('qr', { kind: qrKind }, 'width=620,height=680');
+    if (popup) {
+      qrDialog.close();
+      popup.focus();
+    } else put('qr-dialog-status', '팝업을 허용하고 QR 창을 다시 열어 주세요.');
   });
   get('open-gallery').addEventListener('click', () => {
     exhibit.resetView();
@@ -722,9 +862,17 @@ async function startHost() {
     'village-join-fallback', 'village-copy-status', '3D 마을 입장 링크를 복사했어요.'));
 
   get('host').hidden = false;
-  get('host-actions').hidden = false;
+  get('host-actions').hidden = separate;
   get('loading').hidden = true;
+  if (separate) {
+    enterProject();
+    get('open-exhibit-from-stage').hidden = true;
+    exhibitFullscreen.hidden = !document.fullscreenEnabled;
+    put('exit-project-label', '전시 창 닫기');
+    get('samples').checked = options.get('samples') !== 'off';
+  }
   render();
+  if (separate && options.get('mode') === '3d') get('exhibit-mode-3d').click();
   stopWatching = observeHost();
 
   function observeHost() {
@@ -795,9 +943,15 @@ async function startStudent() {
     showLoadingError(error.message);
     return;
   }
+  if (state.villageUrl) {
+    const link = get('student-village-link');
+    link.href = state.villageUrl;
+    link.hidden = false;
+  }
 
   const canvas = get('drawing');
   const writing = get('student-message');
+  const artistName = get('artist-name');
   const send = get('send-drawing');
   const templateButtons = new Map();
   const inkButtons = new Map();
@@ -826,6 +980,7 @@ async function startStudent() {
     const length = [...writing.value].length;
     send.disabled = sending || composing || length > maxMessageLength || !(hasDrawing || hasWriting);
     writing.disabled = sending;
+    artistName.disabled = sending;
     get('undo').disabled = sending || !hasDrawing;
     get('reset').disabled = sending || !hasDrawing;
     put('writing-count', length + ' / ' + maxMessageLength + '자');
@@ -1009,8 +1164,10 @@ async function startStudent() {
     const submitted = draft;
     const submittedTheme = theme.id;
     const submittedWriting = writing.value.trim();
-    if (submitted.sentMessage !== submittedWriting) {
+    const submittedName = artistName.value.trim();
+    if (submitted.sentMessage !== submittedWriting || submitted.sentArtistName !== submittedName) {
       submitted.sentMessage = submittedWriting;
+      submitted.sentArtistName = submittedName;
       submitted.requestId = null;
     }
     submitted.requestId ??= newRequestId();
@@ -1019,7 +1176,7 @@ async function startStudent() {
     try {
       const result = await api('/api/draw' + suffix, {
         theme: submittedTheme, template: template.id, color: template.color,
-        strokes: submitted.strokes, message: submittedWriting, requestId: submitted.requestId,
+        strokes: submitted.strokes, message: submittedWriting, artistName: submittedName, requestId: submitted.requestId,
       });
       submitted.strokes.length = 0;
       submitted.requestId = null;
@@ -1056,5 +1213,7 @@ async function startStudent() {
   });
 }
 
+const viewOptions = new URLSearchParams(location.search);
 if (location.pathname === '/draw') startStudent();
-else startHost();
+else if (viewOptions.get('view') === 'qr') startQrWindow(viewOptions.get('kind'));
+else startHost(viewOptions);

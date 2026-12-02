@@ -14,7 +14,7 @@ BASE_BONES = {
     "head": ((0,-.005,1.075),(0,-.009,1.398),"spine"),
     "jaw": ((0,-.069,1.222),(0,-.152,1.171),"head"),
 }
-ACTS = ("idle","walk","sit","cheer","talk")
+ACTS = ("idle","walk","sit","cheer","talk","jump","place")
 
 
 def fraction(a,b,value):
@@ -181,6 +181,54 @@ def talk(carry_side):
     ]
 
 
+def jump(carry_side):
+    # Lift is measured from the boots so the landings stay level with the path.
+    poses=[]
+    for frame,lift,bend,swing,tuck in (
+        (0,0,0,0,0),(3,0,.35,-.14,0),(6,0,1,-.36,0),
+        (8,.13,.09,.84,.08),(10,.34,0,1,.42),(13,.55,0,.93,.88),
+        (15,.61,0,.75,1),(17,.57,0,.55,.87),(20,.39,0,.35,.52),
+        (23,.12,.10,.14,.09),(25,0,.84,-.21,0),(28,0,.31,-.14,0),(32,0,0,0,0),
+    ):
+        angles={
+            "spine":(19*bend+6*tuck,0,-3*tuck), "head":(-12*bend-7*tuck,0,3*tuck),
+            "thigh_l":(-42*bend-38*tuck,0,-3*tuck),"thigh_r":(-39*bend-27*tuck,0,4*tuck),
+            "shin_l":(62*bend+43*tuck,0,0),"shin_r":(58*bend+35*tuck,0,0),
+            "foot_l":(-20*bend+7*tuck,0,0),"foot_r":(-19*bend+9*tuck,0,0),
+        }
+        for side,sign in (("l",-1),("r",1)):
+            holding=side==carry_side
+            angles["upper_arm_"+side]=((-31 if holding else -72)*swing,sign*6*tuck,0)
+            angles["forearm_"+side]=((-13 if holding else -26)*tuck,0,0)
+            angles["hand_"+side]=(18*swing if holding else -8*tuck,0,0)
+        poses.append((frame,lift,angles))
+    return poses
+
+
+def place(carry_side,prop):
+    free="r" if carry_side=="l" else "l"
+    sign=1 if free=="r" else -1
+    poses=[]
+    for frame,bend,reach,release in (
+        (0,0,0,0),(4,.13,.13,0),(9,.60,.59,0),(15,1,1,0),
+        (18,1,1,1),(22,.83,.70,1),(28,.40,.28,.35),(35,0,0,0),
+    ):
+        angles={
+            "spine":(59*bend,-sign*5*reach,sign*6*reach), "head":(5*bend,sign*5*reach,0),
+            "thigh_l":(-80*bend,0,-5*bend),"thigh_r":(-77*bend,0,5*bend),
+            "shin_l":(106*bend,0,0),"shin_r":(103*bend,0,0),
+            "foot_l":(-26*bend,0,0),"foot_r":(-26*bend,0,0),
+            "upper_arm_"+free:(-66*reach,-sign*6*reach,sign*5*reach),
+            "forearm_"+free:(-14*reach+12*release,sign*6*reach,0),
+            "hand_"+free:(-22*reach+34*release,0,0),
+            "upper_arm_"+carry_side:(13*bend,sign*9*bend,0),
+            "forearm_"+carry_side:(-13*bend,0,0),
+            "hand_"+carry_side:((69 if prop=="broom" else -28)*bend,0,0),
+        }
+        poses.append((frame,0,angles))
+    return poses
+
+
 def poses(action,carry,prop,limbs):
     if action=="idle":
         return idle()
@@ -188,7 +236,9 @@ def poses(action,carry,prop,limbs):
         return sit(carry,prop)
     if action=="cheer":
         return cheer(carry,limbs)
-    return {"walk":walk,"talk":talk}[action](carry)
+    if action=="place":
+        return place(carry,prop)
+    return {"walk":walk,"talk":talk,"jump":jump}[action](carry)
 
 
 def build_actions(rig,index,carry,prop,soles,limbs):
@@ -204,6 +254,8 @@ def build_actions(rig,index,carry,prop,soles,limbs):
             rotations={joint:angles.get(joint,(0,0,0)) for joint in keyed}
             if motion in ("walk","sit"):
                 depth=contact_depth(rig,index,rotations,soles)
+            elif motion in ("jump","place"):
+                depth+=contact_depth(rig,index,rotations,soles)
             apply_pose(rig,index,depth,rotations,offsets)
             for joint in keyed:
                 bone=rig.pose.bones[f"{joint}_{index:02}"]
@@ -280,7 +332,7 @@ def build_rig(index,skin,sculpture,scale,z_min,carry,prop):
 
 def show_action(root,action):
     rig=next(child for child in root.children if child.type=="ARMATURE")
-    frame={"idle":15,"walk":0,"sit":25,"cheer":10,"talk":16}[action]
+    frame={"idle":15,"walk":0,"sit":25,"cheer":10,"talk":16,"jump":15,"place":18}[action]
     track=rig.animation_data.nla_tracks[f"{root.name}_{action}"]
     strip=track.strips[0]
     strip.use_animated_time=True

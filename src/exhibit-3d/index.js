@@ -338,7 +338,7 @@ function createRoom(world, cast, templates, anchors, { theme, container, paintDr
     pointer.set(2 * (event.clientX - rect.left) / rect.width - 1, 1 - 2 * (event.clientY - rect.top) / rect.height);
     raycaster.setFromCamera(pointer, camera);
     const clickable = [...tiles.values()].filter((tile) => tile.drawing.status === 'published');
-    const targets = clickable.flatMap((tile) => tile.gift.group.visible ? [tile.face, tile.gift.gift, tile.gift.badge] : [tile.face]);
+    const targets = clickable.flatMap((tile) => [tile.face, ...(tile.nameTag ? [tile.nameTag] : []), ...(tile.gift?.targets ?? [])]);
     for (const hit of raycaster.intersectObjects(targets, false)) {
       const tile = tileById.get(hit.object.userData.artworkId);
       if (!tile || (hit.object === tile.face && !artworkHit(tile, hit.uv))) continue;

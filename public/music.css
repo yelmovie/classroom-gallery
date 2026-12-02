@@ -2,22 +2,21 @@
 .music-player { display: grid; gap: 9px; margin-top: 12px; }
 .music-player > .button { justify-self: start; }
 .music-player label { font-size: 13px; color: var(--muted); }
-.music-player select {
-  display: block;
-  width: 100%;
+.music-player select, .project-music select {
   padding: 7px;
-  margin: 3px 0 0;
   border: 1px solid var(--stroke);
   border-radius: 6px;
   background: var(--ground);
   color: var(--ink);
   font: inherit;
 }
-.music-volume, .music-repeat { display: flex; align-items: center; gap: 9px; }
+.music-player select { display: block; width: 100%; margin: 3px 0 0; }
+.music-volume { display: flex; align-items: center; gap: 9px; }
 .music-volume input { flex: 1; min-width: 50px; accent-color: var(--accent); }
 .project-music { display: none; }
-.is-projecting .project-music { position: absolute; top: 14px; left: 14px; z-index: 4; display: block; }
+.is-projecting .project-music { position: absolute; top: 14px; left: 14px; z-index: 4; display: flex; align-items: center; gap: 4px; }
 .project-music .button { min-height: 39px; background: var(--stage-glass); }
+.project-music select { min-height: 39px; min-width: 0; background: var(--stage-glass); font-size: 13px; pointer-events: auto; }
 @media (max-width: 460px) {
-  .project-music .button { font-size: 12px; padding-inline: 8px; }
+  .project-music .button, .project-music select { font-size: 12px; padding-inline: 6px; }
 }

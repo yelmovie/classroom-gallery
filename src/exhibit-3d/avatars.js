@@ -1,9 +1,11 @@
 import { AnimationMixer, Group, LoopOnce, Mesh, MeshStandardMaterial, Raycaster, RingGeometry, Vector3 } from 'three';
 import { clone as cloneSkeleton } from 'three/addons/utils/SkeletonUtils.js';
 import { villageCharacter } from '../../public/village-characters.js';
+import { createSweet, releaseGiftModel } from './artwork.js';
 
 const limit = 30;
 const bubbleDuration = 8500;
+const giftReleaseTime = 17 / 24;
 
 export function readCharacters(library, animations = []) {
   return Array.from({ length: limit }, (_, index) => {
@@ -49,26 +51,52 @@ export function createVillageAvatars(templates, route, trail, terrain, container
     const actor = new Group(); actor.add(model); group.add(actor);
     const mixer = new AnimationMixer(model);
     const actions = new Map(template.animations.map((clip) => [clip.name.split('_').at(-1), mixer.clipAction(clip)]));
-    if (actions.has('sit')) { actions.get('sit').setLoop(LoopOnce, 1); actions.get('sit').clampWhenFinished = true; }
+    for (const name of ['sit', 'jump', 'place']) {
+      const once = actions.get(name);
+      if (once) {
+        once.setLoop(LoopOnce, 1);
+        once.clampWhenFinished = true;
+      }
+    }
+    const freeSide = template.userData.carry_side === 'l' ? 'r' : 'l';
+    const freeHand = model.getObjectByName('hand_' + freeSide + '_' + template.name.slice(-2));
     const ring = new Mesh(ringGeometry, ringMaterial); ring.rotation.x = -Math.PI / 2; ring.position.y = 0.025; ring.visible = false; actor.add(ring);
-    actor.userData.rig = { model, mixer, actions, ring, action: null };
+    actor.userData.rig = { model, mixer, actions, freeHand, ring, action: null };
     return actor;
   }
   function disposeActor(actor) {
     const rig = actor.userData.rig;
     rig.mixer.stopAllAction(); rig.mixer.uncacheRoot(rig.model);
+    if (rig.sweet) releaseGiftModel(rig.sweet);
     actor.traverse((node) => { if (node.isSkinnedMesh) node.skeleton.dispose(); });
     actor.removeFromParent();
   }
-  function animate(actor, action, dt, now, reduced) {
+
+  function showHeldSweet(rig, kind) {
+    if ((kind === 'chocolate' || kind === 'candy') && rig.freeHand && rig.sweetKind !== kind) {
+      if (rig.sweet) releaseGiftModel(rig.sweet);
+      const sweet = createSweet(kind);
+      sweet.scale.setScalar(0.48);
+      sweet.position.set(0, 0.08, 0.035);
+      sweet.rotation.set(Math.PI / 2, 0, -0.18);
+      rig.freeHand.add(sweet);
+      rig.sweet = sweet;
+      rig.sweetKind = kind;
+    }
+    if (rig.sweet) rig.sweet.visible = rig.sweetKind === kind;
+  }
+
+  function animate(actor, action, dt, now, reduced, { poseSequence, poseGift } = {}) {
     const rig = actor.userData.rig;
     const next = rig.actions.get(action) ?? rig.actions.get('idle');
-    if (next && rig.action !== next) {
+    if (next && (rig.action !== next || rig.poseSequence !== poseSequence)) {
       rig.action?.fadeOut(0.16); next.reset().fadeIn(0.16).play(); rig.action = next;
+      rig.poseSequence = poseSequence;
       if (reduced) rig.mixer.update(action === 'sit' ? next.getClip().duration : 0.4);
     }
     if (next) { if (!reduced) rig.mixer.update(dt); }
     else if (action === 'walk' && !reduced) actor.position.y += Math.abs(Math.sin(now * 0.018)) * 0.045;
+    showHeldSweet(rig, action === 'place' && next === rig.actions.get('place') && next?.time < giftReleaseTime ? poseGift : undefined);
   }
   function pickExtras() {
     const occupied = new Set([...players.values()].map(({ variant }) => variant));
@@ -150,14 +178,14 @@ export function createVillageAvatars(templates, route, trail, terrain, container
         const yaw = Number.isFinite(target.yaw) ? target.yaw : 0;
         const delta = Math.atan2(Math.sin(yaw - actor.rotation.y), Math.cos(yaw - actor.rotation.y));
         actor.rotation.y += delta * Math.min(1, dt * 14);
-        if (own && prediction.moving) action = 'walk';
+        if (own && prediction.moving && action !== 'jump' && action !== 'place') action = 'walk';
       } else {
         const t = Math.min(1, (now - player.since) / 570);
         routePose(actor, player.from + (player.node - player.from) * t, 0, player.from > player.node);
         if (t < 1 && player.from !== player.node) action = 'walk';
       }
       actor.userData.rig.ring.visible = id === self || id === selected;
-      animate(actor, action, dt, now, reduced);
+      animate(actor, action, dt, now, reduced, row);
       if (player.label) { player.label.classList.toggle('is-selected', id === selected); project(player.label, actor, camera, size, 1.75, now); }
       if (player.bubble) project(player.bubble.element, actor, camera, size, 2.2, now, player.bubble.until);
     }

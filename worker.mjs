@@ -198,6 +198,17 @@ export default {
 };
 
 export class GalleryRoom extends DurableObject {
+  constructor(ctx, env) {
+    super(ctx, env);
+    const { storage } = ctx;
+    if (storage.kv.get('room') && !storage.kv.get('drawingsSchema')) {
+      storage.transactionSync(() => {
+        this.sql.exec("ALTER TABLE drawings ADD COLUMN artistName TEXT NOT NULL DEFAULT ''");
+        storage.kv.put('drawingsSchema', 1);
+      });
+    }
+  }
+
   get sql() {
     return this.ctx.storage.sql;
   }
@@ -218,10 +229,12 @@ export class GalleryRoom extends DurableObject {
           color TEXT NOT NULL,
           strokes TEXT NOT NULL,
           message TEXT NOT NULL,
+          artistName TEXT NOT NULL DEFAULT '',
           status TEXT NOT NULL
         );
         CREATE INDEX IF NOT EXISTS drawings_theme ON drawings(theme);
       `);
+      this.ctx.storage.kv.put('drawingsSchema', 1);
       this.ctx.storage.kv.put('room', {
         ownerHash,
         theme: DEFAULT_THEME,
@@ -237,7 +250,7 @@ export class GalleryRoom extends DurableObject {
       return new Response(null, { status: 304, headers: { ETag: tag, 'Cache-Control': 'no-store' } });
     }
     const drawings = this.sql.exec(`
-      SELECT id, theme, template, color, strokes, message, status FROM drawings ORDER BY ordinal
+      SELECT id, theme, template, color, strokes, message, artistName, status FROM drawings ORDER BY ordinal
     `).toArray().map((row) => ({ ...row, strokes: JSON.parse(row.strokes) }));
     return renderJson({
       room,
@@ -260,7 +273,7 @@ export class GalleryRoom extends DurableObject {
   }
 
   #submit(meta, drawing) {
-    const { theme, template, color, strokes, message, requestId } = drawing;
+    const { theme, template, color, strokes, message, artistName, requestId } = drawing;
     if (requestId) {
       const [duplicate] = this.sql.exec('SELECT id, status FROM drawings WHERE requestId = ?', requestId).toArray();
       if (duplicate) return renderJson(duplicate);
@@ -277,9 +290,9 @@ export class GalleryRoom extends DurableObject {
     const status = meta.review ? 'pending' : 'published';
     this.#update(meta, () => {
       this.sql.exec(
-        `INSERT INTO drawings (id, requestId, theme, template, color, strokes, message, status)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-        id, requestId ?? null, theme, template, color, JSON.stringify(strokes), message, status,
+        `INSERT INTO drawings (id, requestId, theme, template, color, strokes, message, artistName, status)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        id, requestId ?? null, theme, template, color, JSON.stringify(strokes), message, artistName, status,
       );
     });
     return renderJson({ id, status }, 201);

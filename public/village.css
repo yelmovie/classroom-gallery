@@ -334,13 +334,14 @@
 }
 .village-art-dialog::backdrop { background: var(--stage-glass); }
 .village-art-head, .village-art-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.village-art-head h2 { font-size: 20px; }
+.village-art-head h2 { font-size: 20px; overflow-wrap: anywhere; }
 #village-gifts-left { margin-top: 2px; color: var(--mint); font-size: 13px; font-weight: 750; }
 .village-art-empty { margin-top: 10px; color: var(--muted); }
 .village-art-choices { display: grid; gap: 6px; grid-template-columns: repeat(auto-fit, minmax(96px, 1fr)); margin-top: 10px; }
 .village-art-choices button { display: grid; gap: 3px; padding: 4px; border: 1px solid var(--stroke-light); border-radius: 8px; background: var(--ground); }
 .village-art-choices canvas { display: block; width: 100%; max-height: 120px; object-fit: contain; }
-.village-art-choices span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.village-art-choices span, .village-art-choices small { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.village-art-choices small { color: var(--mint); }
 .village-art-reading { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 10px; margin: 10px 0; }
 .village-art-reading canvas { width: min(100%, 300px); height: auto; object-fit: contain; }
 .village-art-reading p { flex: 1 1 220px; min-width: 0; font-size: clamp(17px, 2.9vw, 25px); white-space: pre-wrap; overflow-wrap: anywhere; }

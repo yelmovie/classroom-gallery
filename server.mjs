@@ -30,7 +30,7 @@ const FILE_TYPES = {
 };
 const connections = new Set();
 const STARTING_GIFTS = 5;
-const GIFT_KINDS = ['star', 'flower', 'heart'];
+const GIFT_KINDS = ['star', 'flower', 'heart', 'chocolate', 'candy'];
 const APPRECIATION_REQUEST_ID = /^[A-Za-z0-9_-]{8,64}$/;
 const EMPTY_GIFTS = { star: 0, flower: 0, heart: 0 };
 const EMPTY_APPRECIATION = { giftCount: 0, gifts: EMPTY_GIFTS, comments: [] };
@@ -100,10 +100,10 @@ function giftBalance(clientId) {
 function appreciationFor(drawingId) {
   const saved = state.appreciationStore?.artworks[drawingId];
   if (!saved) return EMPTY_APPRECIATION;
-  const { star, flower, heart } = saved.gifts;
+  const gifts = { ...EMPTY_GIFTS, ...saved.gifts };
   return {
-    giftCount: star + flower + heart,
-    gifts: { star, flower, heart },
+    giftCount: GIFT_KINDS.reduce((total, kind) => total + (gifts[kind] ?? 0), 0),
+    gifts,
     comments: saved.comments.map(({ id, text, sentAt }) => ({ id, text, sentAt })),
   };
 }
@@ -121,7 +121,7 @@ function hostState() {
 }
 
 function classroomState() {
-  return { theme: state.theme, review: state.review, revision: state.revision };
+  return { theme: state.theme, review: state.review, revision: state.revision, villageUrl };
 }
 
 function sendRoomExhibition(req, res, url) {
@@ -134,8 +134,8 @@ function sendRoomExhibition(req, res, url) {
   }
   const drawings = state.drawings
     .filter((drawing) => drawing.theme === theme && drawing.status === 'published')
-    .map(({ id, theme, template, color, strokes, message, status }) => ({
-      id, theme, template, color, strokes, message, status, appreciation: appreciationFor(id),
+    .map(({ id, theme, template, color, strokes, message, artistName, status }) => ({
+      id, theme, template, color, strokes, message, artistName, status, appreciation: appreciationFor(id),
     }));
   res.setHeader('ETag', etag);
   return sendJson(res, { ...classroomState(), drawings });
@@ -181,7 +181,7 @@ function addAppreciation(kind, body, token) {
   if (kind === 'gift') {
     if (wallet.remaining <= 0) throw new HttpError(409, '남은 선물이 없어요. 작품에는 칭찬 댓글을 남길 수 있어요.');
     nextWallet.remaining -= 1;
-    nextArtwork.gifts = { ...artwork.gifts, [value]: artwork.gifts[value] + 1 };
+    nextArtwork.gifts = { ...artwork.gifts, [value]: (artwork.gifts?.[value] ?? 0) + 1 };
   } else {
     const text = session.checkComment(value);
     nextArtwork.comments = [...artwork.comments, { id: randomUUID(), text, sentAt: Date.now() }];
@@ -195,6 +195,9 @@ function addAppreciation(kind, body, token) {
     },
   });
   if (kind === 'comment') session.commitComment();
+  if (kind === 'gift' && (value === 'chocolate' || value === 'candy')) {
+    return { ...appreciationResponse(drawing.id, clientId), presence: session.placeGift(value) };
+  }
   return appreciationResponse(drawing.id, clientId);
 }
 
