@@ -1,0 +1,8 @@
+{
+  "name": "chohyunsoup-christmas-postcards",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs"
+  }
+}

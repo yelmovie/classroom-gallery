@@ -1,0 +1,117 @@
+[
+  {
+    "badge": "R 독서",
+    "badgeClass": "cat-r",
+    "apps": [
+      {
+        "title": "AI 동화 배움터",
+        "desc": "책 퀴즈, 등장인물과 대화, 감상문 첨삭까지 하는 5학년 독서 도우미",
+        "url": "https://sunkimssam-sketch.github.io/booktalking/",
+        "img": "https://drive.google.com/thumbnail?id=1xTmwdydsvSJ73WP7E6v9PB6w22PZ3BMB&sz=w800",
+        "thumb": "/thumbs/01.webp"
+      },
+      {
+        "title": "잉크저택",
+        "desc": "단서를 모아 나만의 이야기를 완성하는 방탈출 글쓰기",
+        "url": "https://ink-mansion.vercel.app",
+        "img": "",
+        "thumb": "/thumbs/02.webp"
+      },
+      {
+        "title": "한글 수호대",
+        "desc": "전통마을을 모험하며 우리말과 한글을 익히는 게임",
+        "url": "https://hangeul-guardians-game.vercel.app",
+        "img": "",
+        "thumb": "/thumbs/03.webp"
+      }
+    ]
+  },
+  {
+    "badge": "A 예술",
+    "badgeClass": "cat-a",
+    "apps": [
+      {
+        "title": "롤링 피카소 아틀리에",
+        "desc": "주사위를 굴려 입체주의 얼굴을 직접 그리는 미술 활동",
+        "url": "https://picasso-atelier.vercel.app",
+        "img": "",
+        "thumb": "/thumbs/04.webp"
+      },
+      {
+        "title": "명화 탐험관",
+        "desc": "명화를 감상하고 퀴즈와 복원 퍼즐로 만나는 미술관 탐험",
+        "url": "https://art-gallery-learning-game.vercel.app",
+        "img": "",
+        "thumb": "/thumbs/05.webp"
+      },
+      {
+        "title": "또롱이 작곡교실",
+        "desc": "리듬 카드와 14가지 악기로 16마디 노래를 만드는 작곡 교실",
+        "url": "https://my-melody-studio.yelsam.workers.dev",
+        "img": "https://drive.google.com/thumbnail?id=1S-KQk6Ngb_dIdD76blyY-YcOJdIKNMBq&sz=w800",
+        "thumb": "/thumbs/06.webp"
+      },
+      {
+        "title": "CLASS GALLERY",
+        "desc": "우리 반 작품을 전시하고 감상을 나누는 온라인 갤러리",
+        "url": "https://classgallery.vercel.app",
+        "img": "",
+        "thumb": "/thumbs/07.webp"
+      }
+    ]
+  },
+  {
+    "badge": "S 스포츠·건강",
+    "badgeClass": "cat-s",
+    "apps": [
+      {
+        "title": "우리 반 미니운동회",
+        "desc": "웹캠 앞에서 몸으로 즐기는 6종목 교실 운동회",
+        "url": "https://classroom-sports-day.vercel.app",
+        "img": "",
+        "thumb": "/thumbs/08.webp"
+      },
+      {
+        "title": "플로깅 어드벤처",
+        "desc": "쓰레기를 줍고 분리배출하며 지구를 지키는 환경 모험",
+        "url": "https://plogging-adventure.vercel.app",
+        "img": "",
+        "thumb": "/thumbs/09.webp"
+      },
+      {
+        "title": "마음신호등 아침명상",
+        "desc": "멈추기·생각하기·표현하기로 하루를 여는 마음 돌봄 활동",
+        "url": "https://mind-signal-morning-app.vercel.app",
+        "img": "",
+        "thumb": "/thumbs/10.webp"
+      }
+    ]
+  },
+  {
+    "badge": "인성·시민",
+    "badgeClass": "cat-c",
+    "apps": [
+      {
+        "title": "디지털 시민 탐험대",
+        "desc": "악플몬스터를 잡으며 디지털 예절과 시민성을 배우는 탐험",
+        "url": "https://digital-citizen-quest.vercel.app",
+        "img": "",
+        "thumb": "/thumbs/11.webp"
+      },
+      {
+        "title": "전기 탐정단",
+        "desc": "우리 반 전기 사용 자료로 전기 도둑을 찾는 기후 수업",
+        "url": "https://electricity-detectives.vercel.app",
+        "img": "",
+        "thumb": "/thumbs/12.webp"
+      },
+      {
+        "title": "세계를 잇는 여행",
+        "desc": "다섯 대륙의 생활 모습과 존중하는 대화를 배우는 세계 여행",
+        "url": "https://world-connection-journey.vercel.app",
+        "img": "",
+        "thumb": "/thumbs/13.webp"
+      }
+    ]
+  }
+]

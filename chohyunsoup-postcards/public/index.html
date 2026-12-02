@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#173f36">
+  <title>초현수프 연구회 온라인 방명록 · 2026 화성오산 다이음 RAS 성과나눔회</title>
+  <meta name="description" content="2026 화성오산 다이음 RAS 성과나눔회에서 초현수프 연구회에 크리스마스 엽서를 보내세요.">
+  <link rel="stylesheet" href="/styles.css">
+  <link rel="stylesheet" href="/music-player.css">
+  <script type="module" src="/music-player.js"></script>
+  <script src="/app.js" defer></script>
+</head>
+<body>
+  <a class="skip" href="#main">본문으로 건너뛰기</a>
+  <header class="masthead">
+    <div class="mast-inner">
+      <a class="brand" href="#write" aria-label="초현수프 우체국 홈"><span class="brand-icon" aria-hidden="true">✉</span><span>초현수프 우체국</span></a>
+      <nav aria-label="주 메뉴">
+        <a href="#write" data-nav="write" aria-current="page">엽서 쓰기</a>
+        <a href="#gallery" data-nav="gallery">엽서 전시</a>
+        <a href="#about" data-nav="about">연구회 소개</a>
+      </nav>
+    </div>
+  </header>
+  <main id="main" tabindex="-1" class="wrap">
+    <div id="music-player"></div>
+    <div id="write-view">
+      <form id="guestbook-form">
+        <section class="mailer" aria-labelledby="page-title" id="write">
+          <div class="cover">
+            <div class="snow" aria-hidden="true"><i>✦</i><i>✧</i><i>✦</i><i>·</i><i>✧</i><i>✧</i></div>
+            <div class="cover-copy">
+              <p class="greeting" lang="en">Merry Christmas</p>
+              <p class="event">2026 화성오산 다이음 RAS 성과나눔회</p>
+              <h1 id="page-title">초현수프 연구회<br>온라인 방명록</h1>
+              <p class="cover-description">초등교육 현장문제해결 수업지원 프로그램 개발 연구회<br>부스에 방문해 주셔서 진심으로 감사합니다!</p>
+            </div>
+          </div>
+          <div class="postcard paper">
+            <div class="card-top">
+              <div><p class="postcard-mark" lang="en">Post Card</p><p class="to-line"><em lang="en">To.</em> 초현수프 연구회</p></div>
+              <div class="postage" aria-hidden="true"><div class="stamp"><span class="stamp-tree">✶</span><span>2026</span></div><div class="postmark"><span>HWASEONG</span><b>DEC</b><span>OSAN POST</span></div></div>
+            </div>
+            <label class="comment-label" for="comment">초현수프 연구회에 한마디 <small>(선택)</small></label>
+            <textarea name="comment" id="comment" maxlength="4000" rows="3" placeholder="부스 체험 소감이나 연구회에 전하고 싶은 응원 메시지를 자유롭게 남겨주세요!"></textarea>
+            <label class="check-line display-choice"><input type="checkbox" id="display" name="display" aria-describedby="display-note"><span>내 엽서 글을 전시에 익명으로 걸기</span></label>
+            <p class="field-note" id="display-note" hidden>글 내용이 누구에게나 보여요. 이름이나 연락처는 적지 말아 주세요.</p>
+            <a class="primary go button-link" href="#visitor">방문자 정보 작성하기</a>
+          </div>
+        </section>
+
+        <div class="below">
+          <div class="form-column">
+            <section class="panel" id="visitor" aria-labelledby="visitor-title">
+              <h2 id="visitor-title" tabindex="-1">방문자 정보</h2>
+              <p class="intro">소속과 성함은 필수이며, 연락처는 선택 입력입니다.</p>
+              <div class="fields">
+                <label for="affiliation">소속 <small class="required">필수</small><input type="text" id="affiliation" maxlength="200" name="affiliation" required autocomplete="organization" placeholder="예: 안녕초, 화성오산교육지원청"></label>
+                <label for="name">성명 <small class="required">필수</small><input type="text" id="name" maxlength="100" name="name" required autocomplete="name" placeholder="예: 홍길동"></label>
+                <label for="phone">전화번호 <small>(선택)</small><input type="tel" id="phone" maxlength="80" name="phone" autocomplete="tel" placeholder="예: 010-1234-5678"></label>
+                <label for="email">이메일 <small>(선택)</small><input type="email" id="email" maxlength="254" name="email" autocomplete="email" placeholder="예: teacher@korea.kr"></label>
+              </div>
+            </section>
+
+            <section class="panel" aria-labelledby="apps-title">
+              <h2 id="apps-title">학교 현장에서 사용하고 싶은 앱을 선택해 주세요!</h2>
+              <p class="intro">마음에 드는 앱 카드를 터치해 주세요. (복수 선택 가능)</p>
+              <div id="categories" class="categories" role="group" aria-label="앱 분야"></div>
+              <p id="catalog-status" role="status">앱을 불러오는 중이에요.</p>
+              <button class="secondary" id="catalog-retry" type="button" hidden>앱 다시 불러오기</button>
+              <div id="apps"></div>
+              <p id="selected-count" class="count" aria-live="polite"></p>
+            </section>
+
+            <section class="panel" aria-labelledby="contact-title">
+              <h2 id="contact-title">초현수프 연구회 소통하기</h2>
+              <p class="intro">함께 성장하고 싶은 선생님들의 소중한 의견을 기다립니다.</p>
+              <label class="check-line interest"><input type="checkbox" id="interested" name="interested"><span>초현수프 연구회 활동에 관심이 있습니다!<small>체크해 주시면 추후 연구회 소식이나 안내 연락을 드릴 수 있습니다.</small></span></label>
+              <p class="privacy">※ 본 방명록에 연락처 등 개인정보를 기재하여 제출해 주신 경우, 연구회 자료 안내 및 향후 소통을 위한 개인정보 수집·이용에 동의하시는 것으로 간주됩니다. 수집된 정보는 안내 목적 외에는 사용되지 않으며, 원하실 경우 언제든 삭제를 요청하실 수 있습니다.</p>
+              <p id="submit-error" class="error" role="alert" hidden></p>
+              <button class="primary submit" type="submit" id="submit-button">방명록 제출하기</button>
+            </section>
+          </div>
+
+          <aside class="side-column" id="about" aria-labelledby="about-title">
+            <section class="panel research">
+              <h2 id="about-title" tabindex="-1">2026 초현수프 연구회 주요 성과</h2>
+              <dl class="achievements">
+                <dt>공동 개발</dt><dd>현장 교사 11명이 생성형 AI(바이브 코딩)로 초등 수업지원 웹앱 13종 이상 직접 개발·현장 적용</dd>
+                <dt>회장</dt><dd>2026 경기도교육청 디지털교육연구대회 교육용 SW·AI분과 2등급 / 2025 교육부 디지털 미디어 문해교육 우수 교사연구회 최우수상 / Google Certified Educator Trainer 및 찾아가는 학교컨설팅 전문 코디네이터</dd>
+                <dt>간사</dt><dd>2026 티처빌 마이클 AI 해커톤 대회 최우수상 / 2026 아이스크림 바이브코딩 공모전 우수상 / 디지털 역량교육 100선 선정 / ZEP School 교과 콘텐츠 공모전 우수상 / 에듀테크 콘텐츠 개발 계약(2건) 및 기업 출강</dd>
+              </dl>
+            </section>
+            <section class="panel resources">
+              <h2>초현수프 연구회 자료 더 보기</h2>
+              <p class="intro">연구회 선생님들의 다양한 수업 자료와 에듀테크 이야기를 만나보세요.</p>
+              <a href="https://classmakerlab.com/" target="_blank" rel="noopener noreferrer">ClassMaker Lab <small>새 창</small></a>
+              <a href="https://blog.naver.com/yelsam_lab" target="_blank" rel="noopener noreferrer">옐샘랩 블로그 <small>새 창</small></a>
+            </section>
+          </aside>
+        </div>
+      </form>
+    </div>
+
+    <section id="gallery" class="gallery-view" aria-labelledby="gallery-title" hidden>
+      <header class="gallery-header">
+        <div><p class="section-kicker" lang="en">Christmas Mail</p><h1 id="gallery-title" tabindex="-1">엽서 전시</h1><p>방문객이 전시에 보낸 크리스마스 엽서를 읽어 보세요.</p></div>
+        <a class="primary button-link" href="#write">내 엽서 쓰기</a>
+      </header>
+      <div class="gallery-controls"><span>도착한 엽서</span><button type="button" class="text-button" id="gallery-refresh">새로고침</button></div>
+      <p id="gallery-status" role="status"></p>
+      <div id="gallery-cards" class="gallery-cards"></div>
+      <button id="gallery-more" class="secondary" type="button" hidden>엽서 더 보기</button>
+    </section>
+
+    <section id="sent" class="sent paper" aria-labelledby="sent-title" hidden>
+      <p class="postcard-mark" lang="en">Delivered</p>
+      <h1 id="sent-title" tabindex="-1">방명록이 소중하게 기록되었습니다!</h1>
+      <p><strong>2026 화성오산 다이음 RAS 성과나눔회</strong></p>
+      <p>초현수프 연구회 부스에 방문해 주셔서 진심으로 감사드립니다.<br>선생님의 교실에 즐거운 에듀테크 바람이 불기를 응원합니다! 🌷</p>
+      <div class="sent-actions"><a class="primary button-link" href="#gallery">엽서 전시 보기</a><a class="secondary button-link" href="#write">새 엽서 쓰기</a></div>
+      <div class="withdrawal">
+        <button type="button" class="text-button" id="withdraw-start">내 제출 취소</button>
+        <div id="withdraw-confirm" hidden>
+          <p>방명록과 전시된 엽서를 함께 삭제할까요?</p>
+          <button type="button" class="secondary" id="withdraw-back">그대로 두기</button>
+          <button type="button" class="primary" id="withdraw-final">삭제하기</button>
+        </div>
+        <p id="withdraw-status" role="status"></p>
+      </div>
+    </section>
+    <noscript><p class="panel">엽서를 작성하고 전시를 보려면 브라우저에서 자바스크립트를 켜 주세요.</p></noscript>
+  </main>
+  <footer><span>초현수프 연구회</span><span>2026 화성오산 다이음 RAS 성과나눔회</span></footer>
+</body>
+</html>
