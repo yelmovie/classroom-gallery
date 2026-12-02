@@ -33,7 +33,8 @@ const roomQuery = '?room=' + encodeURIComponent(room ?? '');
 const storageKey = 'classroom-village:' + room;
 const deviceKey = 'classroom-village-device-v1';
 const maxChatLength = 60;
-const soloPoseDuration = { cheer: 1600, jump: 1550 };
+const soloPoseDuration = { cheer: 1600, jump: 1550, place: 1750 };
+const sweetGifts = new Set(['chocolate', 'candy']);
 const keyDirection = {
   arrowleft: 'left', a: 'left', arrowright: 'right', d: 'right',
   arrowup: 'up', w: 'up', arrowdown: 'down', s: 'down',
@@ -59,6 +60,7 @@ class VillageError extends Error {
     this.status = status;
     this.penaltyUntil = data?.penaltyUntil;
     this.serverNow = data?.serverNow;
+    this.giftsRemaining = data?.giftsRemaining;
   }
 }
 
@@ -81,7 +83,7 @@ function deviceId() {
   return id;
 }
 
-async function request(path, { body, token, theme, signal } = {}) {
+async function request(path, { body, token, theme, signal, browserId } = {}) {
   const query = roomQuery + (theme ? '&theme=' + encodeURIComponent(theme) : '');
   const controller = new AbortController();
   const abort = () => controller.abort();
@@ -91,6 +93,7 @@ async function request(path, { body, token, theme, signal } = {}) {
   const headers = {};
   if (body) headers['Content-Type'] = 'application/json';
   if (token) headers.Authorization = 'Bearer ' + token;
+  if (browserId) headers['X-Village-Client'] = browserId;
   try {
     const endpoint = path.startsWith('/') ? path : '/api/village/' + path;
     const response = await fetch(endpoint + query, {
@@ -170,7 +173,7 @@ function renderCatalog(info) {
       note.textContent = '선생님이 고른 주제';
       button.append(note);
     }
-    button.addEventListener('click', () => void enter(theme.id, info.solo === true));
+    button.addEventListener('click', () => void enter(theme.id, info));
     return button;
   });
   catalog.replaceChildren(...buttons);
@@ -185,13 +188,14 @@ async function loadLobby({ resume = false, text = '', error = false } = {}) {
     return;
   }
   try {
-    const info = await request('info');
+    clientId ??= deviceId();
+    const info = await request('info', { browserId: clientId });
     if (visit || round !== lobbyRequest) return;
     for (const control of socialControls) control.hidden = info.solo === true;
     renderCatalog(info);
     lobbyStatus(text, error);
     if (resume) {
-      if (info.solo) void enter(info.theme, true);
+      if (info.solo) void enter(info.theme, info);
       else {
         const saved = savedSession();
         if (saved) void enter(saved.theme);
@@ -504,6 +508,10 @@ async function poll(current) {
 }
 
 function applyMutationError(current, error) {
+  if (current.solo) {
+    if (Number.isInteger(error.giftsRemaining)) current.giftsRemaining = error.giftsRemaining;
+    return;
+  }
   if (Number.isFinite(error.penaltyUntil)) {
     readClock(current, error);
     controls(current);
@@ -558,7 +566,11 @@ function queueMove(current, { x, z, yaw, moving }) {
 }
 
 async function command(current, path, body, apply = applyState) {
-  if (!canAct(current) || current.solo) return false;
+  if (!canAct(current)) return false;
+  if (current.solo) {
+    const allowed = path === 'comment' || (path === 'gift' && sweetGifts.has(body.gift));
+    if (!allowed || performingPose(current)) return false;
+  }
   current.command = true;
   controls(current);
   try {
@@ -578,6 +590,7 @@ async function command(current, path, body, apply = applyState) {
     current.operation += 1;
     const next = await request(path, {
       body: { theme: current.theme, ...body }, token: current.token, signal: current.controller.signal,
+      browserId: current.solo ? clientId : undefined,
     });
     if (visit !== current) return false;
     apply(current, next);
@@ -594,14 +607,17 @@ async function command(current, path, body, apply = applyState) {
   }
 }
 
-function updateSoloPose(current, action) {
+function updateSoloPose(current, action, gift) {
   clearTimeout(current.soloPoseTimer);
   current.action = action;
+  current.poseGift = gift;
   const player = current.players[0];
   player.action = action;
+  player.poseGift = gift;
   player.poseSequence += 1;
   current.renderer.syncPlayers(current.players, current.id);
   controls(current);
+  sceneStatus(current);
   const duration = soloPoseDuration[action];
   if (duration) current.soloPoseTimer = setTimeout(() => updateSoloPose(current, 'idle'), duration);
 }
@@ -653,13 +669,14 @@ function artStatus(id, text, error = false) {
 function updateAppreciationControls(current = visit) {
   const remaining = current?.giftsRemaining;
   put('village-gifts-left', Number.isInteger(remaining) ? '남은 선물 ' + remaining + '개' : '선물 수를 확인하고 있어요.');
-  const allowed = canAct(current) && !current.solo && current.artworks.has(current.artId);
+  const allowed = canAct(current) && current.artworks.has(current.artId) && !(current.solo && performingPose(current));
   const length = [...commentInput.value].length;
   giftPlace.disabled = !allowed || !(remaining > 0);
   commentSend.disabled = !allowed || composingComment || length > maxChatLength || !commentInput.value.trim();
   put('village-art-comment-count', length + ' / ' + maxChatLength + '자');
   for (const button of giftTypes) {
     button.setAttribute('aria-pressed', String(button.dataset.villageGift === (current?.giftType ?? 'star')));
+    button.disabled = Boolean(current?.solo && current.command);
   }
 }
 
@@ -675,8 +692,10 @@ function renderAppreciation(drawing) {
   const appreciation = drawing.appreciation;
   const gifts = appreciation?.gifts;
   const kinds = giftTypes.flatMap((button) => {
-    const count = gifts?.[button.dataset.villageGift];
-    return count > 0 ? [button.textContent + ' ' + count + '개'] : [];
+    const gift = button.dataset.villageGift;
+    const count = gifts?.[gift] ?? 0;
+    const visible = visit?.solo ? sweetGifts.has(gift) : count > 0;
+    return visible ? [button.textContent + ' ' + count + '개'] : [];
   });
   put('village-art-gift-count', '받은 선물 ' + (appreciation?.giftCount ?? 0) + '개' + (kinds.length ? ' (' + kinds.join(', ') + ')' : ''));
   const list = byId('village-art-comments');
@@ -702,7 +721,7 @@ function applyAppreciation(current, result) {
   if (Number.isInteger(result.giftsRemaining)) current.giftsRemaining = result.giftsRemaining;
   current.artMutationRevision = Math.max(current.artMutationRevision ?? 0, result.revision);
   const existing = current.artworks.get(result.drawingId);
-  if (existing) {
+  if (existing && result.revision >= (current.artRevision ?? 0)) {
     const drawing = { ...existing, appreciation: result.appreciation };
     current.artworks.set(drawing.id, drawing);
     syncArtScene(current, current.artMutationRevision);
@@ -723,8 +742,10 @@ async function appreciate(current, path, value, statusId) {
   try {
     if (!(await command(current, path, body, applyAppreciation))) return false;
     current.appreciationAttempts.delete(key);
+    const sweet = path === 'gift' && sweetGifts.has(value);
+    if (visit === current && current.solo && sweet) updateSoloPose(current, 'place', value);
     if (visit === current && current.artId === drawingId) {
-      if (path === 'gift' && (value === 'chocolate' || value === 'candy')) artDialog.close();
+      if (sweet) artDialog.close();
       else artStatus(statusId, path === 'gift' ? '선물을 놓았어요.' : '칭찬을 남겼어요.');
     }
     return true;
@@ -898,11 +919,11 @@ async function showVillage(current) {
   }
 }
 
-async function enter(theme, solo = false) {
+async function enter(theme, { solo = false, giftsRemaining } = {}) {
   if (visit || !Object.hasOwn(THEMES, theme)) return;
   const current = {
     theme, solo, controller: new AbortController(), operation: 0, artworks: new Map(), viewed: new Set(),
-    appreciationAttempts: new Map(), giftType: 'star',
+    appreciationAttempts: new Map(), giftType: solo ? 'chocolate' : 'star',
   };
   visit = current;
   for (const button of catalog.querySelectorAll('button')) button.disabled = true;
@@ -918,11 +939,10 @@ async function enter(theme, solo = false) {
       action: 'idle',
       poseSequence: 0,
     };
-    applyState(current, { id: player.id, players: [player] });
+    applyState(current, { id: player.id, players: [player], giftsRemaining });
     void showVillage(current);
     return;
   }
-  clientId ??= deviceId();
   const saved = savedSession();
   const resume = saved?.theme === theme ? saved.token : undefined;
   const join = (token) => request('join', {
@@ -1067,7 +1087,7 @@ artDialog.addEventListener('close', () => {
 });
 for (const button of giftTypes) {
   button.addEventListener('click', () => {
-    if (!visit) return;
+    if (!visit || button.hidden || button.disabled) return;
     visit.giftType = button.dataset.villageGift;
     artStatus('village-art-gift-status', '');
     updateAppreciationControls(visit);

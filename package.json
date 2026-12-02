@@ -6,7 +6,7 @@
   "scripts": {
     "prestart": "npm run build:3d",
     "start": "node server.mjs",
-    "check": "node --check server.mjs && node --check worker.mjs && node --check lib/gallery.mjs && node --check lib/village-presence.mjs && node --check public/themes.js && node --check public/art.js && node --check public/app.js && node --check public/music.js && node --check public/music-library.js && node --check public/village.js && node --check public/village-characters.js && node --check public/village-navigation.js && node --check src/exhibit-3d/gameplay.js && node --check src/exhibit-3d/index.js && node --check src/exhibit-3d/camera-path.js && node --check src/exhibit-3d/avatars.js && node --check src/exhibit-3d/layout.js && node --check src/exhibit-3d/artwork.js",
+    "check": "node --check server.mjs && node --check worker.mjs && node --check lib/gallery.mjs && node --check lib/village-presence.mjs && node --check lib/village-text.mjs && node --check public/themes.js && node --check public/art.js && node --check public/app.js && node --check public/music.js && node --check public/music-library.js && node --check public/village.js && node --check public/village-characters.js && node --check public/village-navigation.js && node --check src/exhibit-3d/gameplay.js && node --check src/exhibit-3d/index.js && node --check src/exhibit-3d/camera-path.js && node --check src/exhibit-3d/avatars.js && node --check src/exhibit-3d/layout.js && node --check src/exhibit-3d/artwork.js",
     "build:3d": "vite build --config vite.exhibit.config.ts",
     "predev": "npm run build:3d",
     "dev": "cf dev",

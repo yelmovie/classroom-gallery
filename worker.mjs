@@ -5,10 +5,16 @@ import {
   bodyLimitError, cleanDrawing, HttpError, knownTheme, makeRoomCode, MAX_BODY, MAX_DRAWINGS,
   parsePayload, ROOM_CODE, validatePost,
 } from './lib/gallery.mjs';
+import { cleanChat } from './lib/village-text.mjs';
 
 const OWNER_COOKIE = '__Host-gallery-owner';
 const OWNER_MAX_AGE = 365 * 24 * 60 * 60;
 const OWNER_PATTERN = /^([A-Z2-9]{8})\.([0-9a-f]{64})$/;
+const VILLAGE_CLIENT_PATTERN = /^[0-9a-f]{32}$/;
+const REACTION_REQUEST_PATTERN = /^[A-Za-z0-9_-]{8,64}$/;
+const VILLAGE_GIFTS = ['chocolate', 'candy'];
+const COMMENT_INTERVAL_MS = 1_500;
+const STARTING_GIFTS = 5;
 const ENCODER = new TextEncoder();
 const CSP = "default-src 'self'; base-uri 'none'; frame-ancestors 'none'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; media-src 'self' blob:";
 
@@ -103,6 +109,7 @@ function roomCall(ctx, room, origin, pathname, options = {}) {
     'X-Gallery-Origin': origin,
   });
   if (options.ownerHash) headers.set('X-Gallery-Owner', options.ownerHash);
+  if (options.guestHash) headers.set('X-Gallery-Guest', options.guestHash);
   if (options.etag) headers.set('If-None-Match', options.etag);
   if (options.body) headers.set('Content-Type', 'application/json');
 
@@ -153,7 +160,23 @@ async function api(request, env, ctx, url) {
   const { pathname, searchParams, origin } = url;
   if (method === 'POST' && pathname === '/api/host/start') return startClass(request, env, ctx, url);
 
-  if ((method === 'GET' && ['/api/room', '/api/exhibition', '/api/village/info'].includes(pathname)) ||
+  if ((method === 'GET' && pathname === '/api/village/info') || (method === 'POST' && ['/api/village/gift', '/api/village/comment'].includes(pathname))) {
+    const room = searchParams.get('room');
+    if (!room || !ROOM_CODE.test(room)) throw roomNotFound();
+    const client = request.headers.get('X-Village-Client');
+    if (method === 'GET' && client === null) return roomCall(ctx, room, origin, '/village/info');
+    if (!VILLAGE_CLIENT_PATTERN.test(client ?? '')) throw new HttpError(422, '브라우저 참가 정보를 다시 불러와 주세요.');
+    const guestHash = await digest(client);
+    if (method === 'GET') return roomCall(ctx, room, origin, '/village/info', { guestHash });
+
+    const body = await readJson(request, url);
+    const address = request.headers.get('CF-Connecting-IP') || 'local';
+    const { success } = await env.VILLAGE_REACTION_LIMIT.limit({ key: room + ':' + address });
+    if (!success) throw new HttpError(429, '요청이 많아요. 잠시 뒤 다시 시도해 주세요.');
+    return roomCall(ctx, room, origin, pathname.slice('/api'.length), { guestHash, body });
+  }
+
+  if ((method === 'GET' && ['/api/room', '/api/exhibition'].includes(pathname)) ||
       (method === 'POST' && pathname === '/api/draw')) {
     const room = searchParams.get('room');
     if (!room || !ROOM_CODE.test(room)) throw roomNotFound();
@@ -218,12 +241,14 @@ export class GalleryRoom extends DurableObject {
   constructor(ctx, env) {
     super(ctx, env);
     const { storage } = ctx;
-    if (storage.kv.get('room') && !storage.kv.get('drawingsSchema')) {
+    if (!storage.kv.get('room')) return;
+    if (!storage.kv.get('drawingsSchema')) {
       storage.transactionSync(() => {
         this.sql.exec("ALTER TABLE drawings ADD COLUMN artistName TEXT NOT NULL DEFAULT ''");
         storage.kv.put('drawingsSchema', 1);
       });
     }
+    if (!storage.kv.get('villageReactionSchema')) storage.transactionSync(() => this.#createReactionTable());
   }
 
   get sql() {
@@ -232,6 +257,25 @@ export class GalleryRoom extends DurableObject {
 
   get meta() {
     return this.ctx.storage.kv.get('room');
+  }
+
+  #createReactionTable() {
+    this.sql.exec(`
+      CREATE TABLE IF NOT EXISTS village_reactions (
+        ordinal INTEGER PRIMARY KEY,
+        guestHash TEXT NOT NULL,
+        requestId TEXT NOT NULL,
+        drawingId TEXT,
+        kind TEXT NOT NULL CHECK (kind IN ('chocolate', 'candy', 'comment')),
+        commentId TEXT,
+        text TEXT,
+        sentAt INTEGER,
+        UNIQUE (guestHash, requestId)
+      );
+      CREATE INDEX IF NOT EXISTS village_reactions_drawing ON village_reactions(drawingId);
+      CREATE INDEX IF NOT EXISTS village_reactions_guest_kind ON village_reactions(guestHash, kind, sentAt);
+    `);
+    this.ctx.storage.kv.put('villageReactionSchema', 1);
   }
 
   #initialize(ownerHash) {
@@ -252,6 +296,7 @@ export class GalleryRoom extends DurableObject {
         CREATE INDEX IF NOT EXISTS drawings_theme ON drawings(theme);
       `);
       this.ctx.storage.kv.put('drawingsSchema', 1);
+      this.#createReactionTable();
       this.ctx.storage.kv.put('room', {
         ownerHash,
         theme: DEFAULT_THEME,
@@ -286,11 +331,88 @@ export class GalleryRoom extends DurableObject {
     if (matchesETag(etag, tag)) {
       return new Response(null, { status: 304, headers: { ETag: tag, 'Cache-Control': 'no-store' } });
     }
+    const appreciationByDrawing = this.#appreciations(theme);
     const drawings = this.sql.exec(`
       SELECT id, theme, template, color, strokes, message, artistName, status FROM drawings
       WHERE theme = ? AND status = 'published' ORDER BY ordinal
-    `, theme).toArray().map((row) => ({ ...row, strokes: JSON.parse(row.strokes) }));
+    `, theme).toArray().map((row) => {
+      const drawing = { ...row, strokes: JSON.parse(row.strokes) };
+      const appreciation = appreciationByDrawing.get(row.id);
+      if (appreciation) drawing.appreciation = appreciation;
+      return drawing;
+    });
     return renderJson({ room, theme, revision, drawings, cloud: true }, 200, { ETag: tag });
+  }
+
+  #appreciations(theme, drawingId = null) {
+    const results = new Map();
+    const rows = this.sql.exec(`
+      SELECT drawingId, kind, commentId, text, sentAt FROM village_reactions
+      JOIN drawings ON drawings.id = village_reactions.drawingId
+      WHERE theme = ? AND status = 'published' AND (? IS NULL OR drawingId = ?) ORDER BY village_reactions.ordinal
+    `, theme, drawingId, drawingId);
+    for (const row of rows) {
+      if (!results.has(row.drawingId)) results.set(row.drawingId, { giftCount: 0, gifts: {}, comments: [] });
+      const result = results.get(row.drawingId);
+      if (row.kind === 'comment') result.comments.push({ id: row.commentId, text: row.text, sentAt: row.sentAt });
+      else {
+        result.gifts[row.kind] = (result.gifts[row.kind] ?? 0) + 1;
+        result.giftCount += 1;
+      }
+    }
+    return results;
+  }
+
+  #giftsRemaining(guestHash) {
+    const { spent } = this.sql.exec(
+      "SELECT COUNT(*) AS spent FROM village_reactions WHERE guestHash = ? AND kind <> 'comment'", guestHash,
+    ).one();
+    return STARTING_GIFTS - spent;
+  }
+
+  #react(meta, guestHash, body, isComment) {
+    const { theme, drawingId, requestId } = body;
+    const kind = isComment ? 'comment' : body.gift;
+    if (!isComment && !VILLAGE_GIFTS.includes(kind)) throw new HttpError(422, '보낼 선물을 골라 주세요.');
+    if (typeof drawingId !== 'string' || drawingId.length > 36 ||
+        typeof requestId !== 'string' || !REACTION_REQUEST_PATTERN.test(requestId)) {
+      throw new HttpError(422, '작품 반응을 보내는 정보를 다시 확인해 주세요.');
+    }
+    if (theme !== meta.theme) throw new HttpError(409, '전시 장면이 바뀌었어요. 마을에 다시 들어와 주세요.');
+    const [drawing] = this.sql.exec(
+      "SELECT id FROM drawings WHERE id = ? AND theme = ? AND status = 'published'", drawingId, theme,
+    ).toArray();
+    if (!drawing) throw new HttpError(404, '이 마을에 전시 중인 작품을 골라 주세요.');
+
+    const comment = isComment ? cleanChat(body.text) : null;
+    if (comment?.blocked) throw new HttpError(422, '친구에게 전할 따뜻한 말로 다시 써 주세요.');
+    const text = comment?.text ?? null;
+    const [receipt] = this.sql.exec(
+      'SELECT drawingId, kind, text FROM village_reactions WHERE guestHash = ? AND requestId = ?', guestHash, requestId,
+    ).toArray();
+    let remaining = this.#giftsRemaining(guestHash);
+    if (receipt) {
+      if (receipt.drawingId !== drawingId || receipt.kind !== kind || receipt.text !== text) {
+        throw new HttpError(409, '이미 처리된 요청이에요. 보내기 버튼을 다시 눌러 주세요.');
+      }
+    } else {
+      if (!isComment && remaining <= 0) return renderJson({ error: '남은 선물이 없어요.', giftsRemaining: 0 }, 409);
+      const now = Date.now();
+      if (isComment) {
+        const [last] = this.sql.exec(
+          "SELECT sentAt FROM village_reactions WHERE guestHash = ? AND kind = 'comment' ORDER BY sentAt DESC LIMIT 1", guestHash,
+        ).toArray();
+        if (last && now - last.sentAt < COMMENT_INTERVAL_MS) throw new HttpError(429, '잠시 뒤에 다음 댓글을 써 주세요.');
+      }
+      meta = this.#update(meta, () => this.sql.exec(
+        `INSERT INTO village_reactions (guestHash, requestId, drawingId, kind, commentId, text, sentAt)
+         VALUES (?, ?, ?, ?, ?, ?, ?)`, guestHash, requestId, drawingId, kind,
+        isComment ? crypto.randomUUID() : null, text, isComment ? now : null,
+      ));
+      if (!isComment) remaining -= 1;
+    }
+    const appreciation = this.#appreciations(theme, drawingId).get(drawingId);
+    return renderJson({ drawingId, revision: meta.version, giftsRemaining: remaining, appreciation });
   }
 
   #update(meta, change) {
@@ -337,7 +459,11 @@ export class GalleryRoom extends DurableObject {
     if (action === 'publish' && entry.status === 'published') return meta;
     return this.#update(meta, () => {
       if (action === 'publish') this.sql.exec("UPDATE drawings SET status = 'published' WHERE id = ?", id);
-      else this.sql.exec('DELETE FROM drawings WHERE id = ?', id);
+      else {
+        this.sql.exec("DELETE FROM village_reactions WHERE drawingId = ? AND kind = 'comment'", id);
+        this.sql.exec('UPDATE village_reactions SET drawingId = NULL WHERE drawingId = ?', id);
+        this.sql.exec('DELETE FROM drawings WHERE id = ?', id);
+      }
     });
   }
 
@@ -346,6 +472,7 @@ export class GalleryRoom extends DurableObject {
     const room = request.headers.get('X-Gallery-Room');
     const origin = request.headers.get('X-Gallery-Origin');
     const ownerHash = request.headers.get('X-Gallery-Owner');
+    const guestHash = request.headers.get('X-Gallery-Guest');
     try {
       // Read metadata after the last await so requests cannot share a stale revision.
       const body = request.method === 'POST' ? await request.json() : undefined;
@@ -356,7 +483,7 @@ export class GalleryRoom extends DurableObject {
         this.#initialize(ownerHash);
         return this.#hostSnapshot(this.meta, room, origin, undefined, 201);
       }
-      if (['/room', '/exhibition', '/village/info', '/draw'].includes(pathname)) {
+      if (['/room', '/exhibition', '/village/info', '/village/gift', '/village/comment', '/draw'].includes(pathname)) {
         if (!meta) throw roomNotFound();
         if (pathname === '/room') {
           return renderJson({
@@ -367,7 +494,12 @@ export class GalleryRoom extends DurableObject {
         if (pathname === '/exhibition') {
           return this.#exhibitionSnapshot(meta, room, request.headers.get('If-None-Match'));
         }
-        if (pathname === '/village/info') return renderJson({ theme: meta.theme, solo: true });
+        if (pathname === '/village/info') {
+          const info = { theme: meta.theme, solo: true };
+          if (guestHash) info.giftsRemaining = this.#giftsRemaining(guestHash);
+          return renderJson(info);
+        }
+        if (pathname.startsWith('/village/')) return this.#react(meta, guestHash, body, pathname === '/village/comment');
         return this.#submit(meta, body);
       }
 

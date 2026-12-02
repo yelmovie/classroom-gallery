@@ -17,6 +17,10 @@ export default defineConfig({
         namespace: '734219081',
         simple: { limit: 8, period: 60 },
       }),
+      VILLAGE_REACTION_LIMIT: bindings.rateLimit({
+        namespace: '734219082',
+        simple: { limit: 300, period: 60 },
+      }),
     },
     exports: {
       GalleryRoom: exports.durableObject({ storage: 'sqlite' }),
