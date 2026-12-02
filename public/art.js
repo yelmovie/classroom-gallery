@@ -285,7 +285,7 @@ function hasOnlyMessage(drawing) {
   return Boolean(drawing.message && !drawing.strokes?.length)
 }
 
-function noteLines(ctx, message, width, count) {
+function noteLines(ctx, message, width, count = Infinity) {
   const text = message.trim().replace(/\r\n?/g, '\n')
   const characters = segmenter ? Array.from(segmenter.segment(text), ({ segment }) => segment) : Array.from(text)
   const lines = []
@@ -365,6 +365,60 @@ export function paintDrawing(canvas, drawing) {
     if (drawing.message) paintMessageBadge(ctx)
   }
   ctx.restore()
+}
+
+export function createArtworkCapture(drawing) {
+  const canvas = document.createElement('canvas')
+  const ctx = canvas.getContext('2d')
+  const theme = THEMES[drawing.theme] ?? THEMES[DEFAULT_THEME]
+  const name = drawing.artistName?.trim()
+  const width = 1024
+  const margin = 60
+  const contentWidth = width - margin * 2
+  const drawingSize = 624
+  const bodyTop = name ? 222 : 184
+  const fontFamily = '"Apple SD Gothic Neo", "Noto Sans KR", system-ui, sans-serif'
+  const writingFont = `500 40px ${fontFamily}`
+  const lineHeight = 62
+  const hasDrawing = !hasOnlyMessage(drawing)
+
+  ctx.font = writingFont
+  const lines = drawing.message ? noteLines(ctx, drawing.message, contentWidth) : []
+  const writingTop = bodyTop + (hasDrawing ? drawingSize + (lines.length ? 32 : 0) : 14)
+  const height = writingTop + lines.length * lineHeight + margin
+  // Long messages can contain many explicit line breaks even within the character limit.
+  const scale = Math.min(1, 4096 / height)
+  canvas.width = Math.round(width * scale)
+  canvas.height = Math.round(height * scale)
+  ctx.scale(canvas.width / width, canvas.height / height)
+  ctx.textBaseline = 'top'
+
+  ctx.fillStyle = '#fffdf8'
+  ctx.fillRect(0, 0, width, height)
+  ctx.fillStyle = '#285846'
+  ctx.font = `700 28px ${fontFamily}`
+  ctx.fillText(`우리 반 그림전 · ${theme.name}`, margin, 48)
+  ctx.fillStyle = '#282b25'
+  ctx.font = `800 54px ${fontFamily}`
+  ctx.fillText(theme.title, margin, 88)
+  if (name) {
+    ctx.font = `600 30px ${fontFamily}`
+    ctx.fillText(name, margin, 156, contentWidth)
+  }
+  ctx.fillStyle = '#d9ceba'
+  ctx.fillRect(margin, bodyTop - 15, contentWidth, 2)
+
+  if (hasDrawing) {
+    const artwork = makeSurface(drawingSize)
+    paintDrawing(artwork, { ...drawing, message: '' })
+    ctx.fillStyle = '#f8f4ea'
+    ctx.fillRect(margin, bodyTop, contentWidth, drawingSize)
+    ctx.drawImage(artwork, (width - drawingSize) / 2, bodyTop)
+  }
+  ctx.fillStyle = '#282b25'
+  ctx.font = writingFont
+  lines.forEach((line, index) => ctx.fillText(line, margin, writingTop + index * lineHeight))
+  return canvas
 }
 
 export function sampleDrawings(theme) {

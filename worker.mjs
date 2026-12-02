@@ -145,11 +145,13 @@ async function api(request, env, ctx, url) {
   const { pathname, searchParams, origin } = url;
   if (method === 'POST' && pathname === '/api/host/start') return startClass(request, env, ctx, url);
 
-  if ((method === 'GET' && pathname === '/api/room') ||
+  if ((method === 'GET' && (pathname === '/api/room' || pathname === '/api/exhibition')) ||
       (method === 'POST' && pathname === '/api/draw')) {
     const room = searchParams.get('room');
     if (!room || !ROOM_CODE.test(room)) throw roomNotFound();
-    if (method === 'GET') return roomCall(ctx, room, origin, '/room', {});
+    if (method === 'GET') {
+      return roomCall(ctx, room, origin, pathname.slice('/api'.length), { etag: request.headers.get('If-None-Match') });
+    }
     const body = cleanDrawing(await readJson(request, url));
     return roomCall(ctx, room, origin, '/draw', { body });
   }
@@ -263,6 +265,19 @@ export class GalleryRoom extends DurableObject {
     }, status, { ETag: tag });
   }
 
+  #exhibitionSnapshot(meta, room, etag) {
+    const { theme, version: revision } = meta;
+    const tag = `"exhibition-${room}-${revision}"`;
+    if (etag === tag) {
+      return new Response(null, { status: 304, headers: { ETag: tag, 'Cache-Control': 'no-store' } });
+    }
+    const drawings = this.sql.exec(`
+      SELECT id, theme, template, color, strokes, message, artistName, status FROM drawings
+      WHERE theme = ? AND status = 'published' ORDER BY ordinal
+    `, theme).toArray().map((row) => ({ ...row, strokes: JSON.parse(row.strokes) }));
+    return renderJson({ room, theme, revision, drawings, cloud: true }, 200, { ETag: tag });
+  }
+
   #update(meta, change) {
     const next = { ...meta, version: meta.version + 1 };
     this.ctx.storage.transactionSync(() => {
@@ -326,10 +341,13 @@ export class GalleryRoom extends DurableObject {
         this.#initialize(ownerHash);
         return this.#hostSnapshot(this.meta, room, origin, undefined, 201);
       }
-      if (pathname === '/room' || pathname === '/draw') {
+      if (pathname === '/room' || pathname === '/exhibition' || pathname === '/draw') {
         if (!meta) throw roomNotFound();
         if (pathname === '/room') {
           return renderJson({ theme: meta.theme, review: meta.review, revision: meta.version, cloud: true });
+        }
+        if (pathname === '/exhibition') {
+          return this.#exhibitionSnapshot(meta, room, request.headers.get('If-None-Match'));
         }
         return this.#submit(meta, body);
       }

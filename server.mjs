@@ -125,9 +125,12 @@ function classroomState() {
 }
 
 function sendRoomExhibition(req, res, url) {
-  const theme = url.searchParams.get('theme') ?? state.theme;
+  const exhibition = url.pathname === '/api/exhibition';
+  const theme = exhibition ? state.theme : url.searchParams.get('theme') ?? state.theme;
   if (!knownTheme(theme)) throw new HttpError(422, '작품을 볼 마을을 골라 주세요.');
-  const etag = `"room-${state.revision}-${theme}"`;
+  const etag = exhibition
+    ? `"exhibition-${state.room}-${state.revision}-${theme}"`
+    : `"room-${state.revision}-${theme}"`;
   if (req.headers['if-none-match'] === etag) {
     res.writeHead(304, { 'Cache-Control': 'no-store', ETag: etag });
     return res.end();
@@ -138,7 +141,8 @@ function sendRoomExhibition(req, res, url) {
       id, theme, template, color, strokes, message, artistName, status, appreciation: appreciationFor(id),
     }));
   res.setHeader('ETag', etag);
-  return sendJson(res, { ...classroomState(), drawings });
+  const context = exhibition ? { room: state.room, theme, revision: state.revision, cloud: false } : classroomState();
+  return sendJson(res, { ...context, drawings });
 }
 
 function appreciationResponse(drawingId, clientId) {
@@ -389,7 +393,7 @@ async function handleRequest(req, res) {
       requireHost(req);
       return sendJson(res, hostState());
     }
-    if (pathname === '/api/room') {
+    if (pathname === '/api/room' || pathname === '/api/exhibition') {
       requireRoom(url);
       return sendRoomExhibition(req, res, url);
     }

@@ -1,5 +1,5 @@
 import { THEMES, INKS } from './themes.js';
-import { createWall, paintDrawing, isInsideTemplate, sampleDrawings } from './art.js';
+import { createArtworkCapture, createWall, paintDrawing, isInsideTemplate, sampleDrawings } from './art.js';
 
 const get = (id) => document.getElementById(id);
 const put = (id, value) => { get(id).textContent = value; };
@@ -19,6 +19,7 @@ const iconPaths = {
   undo: '<path d="M10 7H4m0 0 4-4M4 7l4 4m2-4h5a5 5 0 0 1 0 10h-5"/>',
   reset: '<path d="M4 11a8 8 0 1 1 1 6m-1-6V5m0 6h6"/>',
   send: '<path d="m22 2-7 20-4-9-9-4 20-7Zm0 0L11 13"/>',
+  download: '<path d="M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5"/>',
 };
 
 function icon(name) {
@@ -62,7 +63,7 @@ async function readResponse(response) {
   return data;
 }
 
-function watchState({ cloud, statePath, eventPath, interval, stateHandler, onOpen, onError }) {
+function watchState({ polling, statePath, eventPath, interval, stateHandler, onOpen, onError }) {
   let stream;
   let timer;
   let request;
@@ -103,7 +104,7 @@ function watchState({ cloud, statePath, eventPath, interval, stateHandler, onOpe
 
   function start() {
     suspended = false;
-    if (cloud) {
+    if (polling) {
       void poll();
       return;
     }
@@ -127,7 +128,7 @@ function watchState({ cloud, statePath, eventPath, interval, stateHandler, onOpe
 
   window.addEventListener('pagehide', suspend);
   window.addEventListener('pageshow', restore);
-  if (cloud) document.addEventListener('visibilitychange', onVisibility);
+  if (polling) document.addEventListener('visibilitychange', onVisibility);
   start();
   return () => {
     suspend();
@@ -198,7 +199,7 @@ async function startQrWindow(kind) {
     get('qr-window').hidden = false;
     get('loading').hidden = true;
     watchState({
-      cloud: state.cloud, statePath: '/api/host', eventPath: '/api/events', interval: 1500,
+      polling: state.cloud, statePath: '/api/host', eventPath: '/api/events', interval: 1500,
       stateHandler: render, onOpen: () => render(currentState), onError: () => {
         image.removeAttribute('src');
         image.hidden = true;
@@ -459,16 +460,28 @@ function createTeacherExhibit(wall, canvasWall, onRead) {
   };
 }
 
-async function startHost(options) {
-  const separate = options.get('view') === 'exhibit';
+async function startExhibition(options, visitor = false) {
+  const separate = visitor || options.get('view') === 'exhibit';
+  const room = options.get('room');
+  if (visitor && !room) {
+    showLoadingError('교실 화면에 있는 QR 코드를 다시 찍어 들어와 주세요.');
+    return;
+  }
+  const studentSuffix = '?room=' + encodeURIComponent(room);
+  const statePath = visitor ? '/api/exhibition' + studentSuffix : '/api/host';
   if (separate) {
     document.body.classList.add('display-window', 'exhibit-window');
-    document.title = '전시 화면 · 우리 반 그림전';
+    document.title = visitor ? '우리 반 전시관' : '전시 화면 · 우리 반 그림전';
   }
+  if (visitor) document.body.classList.add('student-exhibit');
   let state;
   try {
-    state = await api('/api/host');
+    state = await api(statePath);
   } catch (error) {
+    if (visitor) {
+      showLoadingError(error.message);
+      return;
+    }
     if (separate) {
       showDisplayError(error);
       return;
@@ -505,7 +518,7 @@ async function startHost(options) {
   let stopWatching;
   let qrKind;
 
-  for (const theme of Object.values(THEMES)) {
+  for (const theme of visitor ? [] : Object.values(THEMES)) {
     const button = element('button', 'theme-button');
     button.setAttribute('aria-pressed', 'false');
     const thumb = element('span', 'theme-thumb');
@@ -661,23 +674,24 @@ async function startHost(options) {
     state = next;
     const theme = THEMES[state.theme];
     const drawings = state.drawings.filter((drawing) => drawing.theme === theme.id);
-    const pending = drawings.filter((drawing) => drawing.status === 'pending').reverse();
     const published = drawings.filter((drawing) => drawing.status === 'published');
     const showSamples = get('samples').checked;
     if (renderedRoom !== state.room) {
       renderedRoom = state.room;
-      for (const id of ['host-qr', 'project-qr']) get(id).src = joinQrSource(state, 'student');
-      get('try-link').href = state.joinUrl;
-      get('join-fallback').value = state.joinUrl;
-      get('join-fallback').hidden = true;
-      get('new-class').hidden = !state.cloud;
-      put('copy-status', '');
-      put('join-instructions', state.cloud ? '인터넷에 연결하고 QR을 찍어 참여해요.' : '같은 Wi-Fi에서 QR을 찍어 참여해요.');
+      if (!visitor) {
+        for (const id of ['host-qr', 'project-qr']) get(id).src = joinQrSource(state, 'student');
+        get('try-link').href = state.joinUrl;
+        get('join-fallback').value = state.joinUrl;
+        get('join-fallback').hidden = true;
+        get('new-class').hidden = !state.cloud;
+        put('copy-status', '');
+        put('join-instructions', state.cloud ? '인터넷에 연결하고 QR을 찍어 참여해요.' : '같은 Wi-Fi에서 QR을 찍어 참여해요.');
+      }
       if (previewDialog.open) previewDialog.close();
       if (galleryDialog.open) galleryDialog.close();
       if (qrDialog.open) qrDialog.close();
     }
-    renderVillageJoin();
+    if (!visitor) renderVillageJoin();
     if (renderedTheme !== theme.id) {
       renderedTheme = theme.id;
       get('wall-backdrop').style.setProperty('--scene-image', 'url(' + theme.image + ')');
@@ -693,21 +707,24 @@ async function startHost(options) {
     canvasWall.set(theme.id, published, showSamples);
     put('wall-count', published.length ? '함께 만든 작품 ' + published.length + '점' : showSamples ? '예시 작품' : '첫 작품을 기다리고 있어요');
     get('open-gallery').hidden = !published.length;
-    reviewMode.checked = state.review;
-    put('pending-count', pending.length);
-    put('published-count', published.length);
     exhibit.sync({ room: state.room, theme: theme.id, revision: state.revision, drawings: published, showSamples });
     const reviewKey = theme.id + ':' + drawings.map((drawing) => drawing.id + drawing.status).join(',');
     if (reviewKey !== renderedReview) {
       renderedReview = reviewKey;
-      renderDrawingList(pending, 'review-list', true);
-      renderDrawingList(published.slice().reverse(), 'published-list', false);
+      if (!visitor) {
+        const pending = drawings.filter((drawing) => drawing.status === 'pending').reverse();
+        put('pending-count', pending.length);
+        put('published-count', published.length);
+        renderDrawingList(pending, 'review-list', true);
+        renderDrawingList(published.slice().reverse(), 'published-list', false);
+      }
       if (galleryDialog.open) renderGallery(published.slice().reverse());
       if (previewDialog.open) {
         if (!drawings.some(({ id }) => id === previewId)) previewDialog.close();
         else syncPreviewNavigation();
       }
     }
+    if (!visitor) reviewMode.checked = state.review;
   }
 
   async function mutate(path, payload) {
@@ -772,7 +789,11 @@ async function startHost(options) {
 
   get('open-exhibit-window').addEventListener('click', detachProject);
   get('open-exhibit-from-stage').addEventListener('click', detachProject);
-  exitProjectButton.addEventListener('click', separate ? closeDisplayWindow : leaveProject);
+  exitProjectButton.addEventListener('click', () => {
+    if (visitor) location.assign('/draw' + studentSuffix);
+    else if (separate) closeDisplayWindow();
+    else void leaveProject();
+  });
   exhibitFullscreen.addEventListener('click', async () => {
     try {
       if (document.fullscreenElement === wall) await document.exitFullscreen();
@@ -868,8 +889,8 @@ async function startHost(options) {
     enterProject();
     get('open-exhibit-from-stage').hidden = true;
     exhibitFullscreen.hidden = !document.fullscreenEnabled;
-    put('exit-project-label', '전시 창 닫기');
-    get('samples').checked = options.get('samples') !== 'off';
+    put('exit-project-label', visitor ? '작품 만들기' : '전시 창 닫기');
+    get('samples').checked = !visitor && options.get('samples') !== 'off';
   }
   render();
   if (separate && options.get('mode') === '3d') get('exhibit-mode-3d').click();
@@ -877,7 +898,7 @@ async function startHost(options) {
 
   function observeHost() {
     return watchState({
-      cloud: state.cloud, statePath: '/api/host', eventPath: '/api/events', interval: 1500,
+      polling: visitor || state.cloud, statePath, eventPath: '/api/events', interval: 1500,
       stateHandler: (next) => {
         if (!state.cloud || next.room !== state.room || next.revision !== state.revision) render(next);
       },
@@ -943,16 +964,16 @@ async function startStudent() {
     showLoadingError(error.message);
     return;
   }
-  if (state.villageUrl) {
-    const link = get('student-village-link');
-    link.href = state.villageUrl;
-    link.hidden = false;
-  }
+  const galleryUrl = '/draw' + suffix + '&view=gallery';
+  get('student-exhibit-link').href = galleryUrl;
+  get('student-village-link').href = state.villageUrl || galleryUrl + '&mode=3d';
+  if (state.villageUrl) put('student-village-hint', '친구들과 함께 걷기');
 
   const canvas = get('drawing');
   const writing = get('student-message');
   const artistName = get('artist-name');
   const send = get('send-drawing');
+  const saveArtwork = get('save-artwork');
   const templateButtons = new Map();
   const inkButtons = new Map();
   const drafts = new Map();
@@ -966,6 +987,8 @@ async function startStudent() {
   let active = null;
   let frame = 0;
   let sending = false;
+  let saving = false;
+  let lastSubmittedArtwork;
   let composing = false;
   let mode = 'drawing';
 
@@ -979,6 +1002,7 @@ async function startStudent() {
     const hasWriting = Boolean(writing.value.trim());
     const length = [...writing.value].length;
     send.disabled = sending || composing || length > maxMessageLength || !(hasDrawing || hasWriting);
+    saveArtwork.disabled = saving || composing || !(hasDrawing || hasWriting || lastSubmittedArtwork);
     writing.disabled = sending;
     artistName.disabled = sending;
     get('undo').disabled = sending || !hasDrawing;
@@ -1157,31 +1181,61 @@ async function startStudent() {
   }
   for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) canvas.addEventListener(type, endStroke);
 
+  function currentArtwork() {
+    return {
+      theme: theme.id, template: template.id, color: template.color,
+      strokes: [...draft.strokes], message: writing.value.trim(), artistName: artistName.value.trim(),
+    };
+  }
+
+  saveArtwork.addEventListener('click', async () => {
+    if (saveArtwork.disabled) return;
+    const current = currentArtwork();
+    const artwork = current.strokes.length || current.message ? current : lastSubmittedArtwork;
+    saving = true;
+    refresh();
+    try {
+      const capture = createArtworkCapture(artwork);
+      const image = await new Promise((resolve) => capture.toBlob(resolve, 'image/png'));
+      if (!image) throw new Error('PNG capture failed');
+      const url = URL.createObjectURL(image);
+      const download = element('a');
+      download.href = url;
+      download.download = '우리-반-그림전-내-작품.png';
+      document.body.append(download);
+      download.click();
+      download.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 30_000);
+      message('작품 PNG 저장을 시작했어요.');
+    } catch {
+      message('작품을 저장하지 못했어요. 다시 눌러 주세요.', true);
+    } finally {
+      saving = false;
+      refresh();
+    }
+  });
+
   send.addEventListener('click', async () => {
     if (send.disabled) return;
     active = null;
     sending = true;
     const submitted = draft;
-    const submittedTheme = theme.id;
-    const submittedWriting = writing.value.trim();
-    const submittedName = artistName.value.trim();
-    if (submitted.sentMessage !== submittedWriting || submitted.sentArtistName !== submittedName) {
-      submitted.sentMessage = submittedWriting;
-      submitted.sentArtistName = submittedName;
+    const artwork = currentArtwork();
+    if (submitted.sentMessage !== artwork.message || submitted.sentArtistName !== artwork.artistName) {
+      submitted.sentMessage = artwork.message;
+      submitted.sentArtistName = artwork.artistName;
       submitted.requestId = null;
     }
     submitted.requestId ??= newRequestId();
     refresh();
     message('작품을 보내고 있어요…');
     try {
-      const result = await api('/api/draw' + suffix, {
-        theme: submittedTheme, template: template.id, color: template.color,
-        strokes: submitted.strokes, message: submittedWriting, artistName: submittedName, requestId: submitted.requestId,
-      });
+      const result = await api('/api/draw' + suffix, { ...artwork, requestId: submitted.requestId });
+      lastSubmittedArtwork = artwork;
       submitted.strokes.length = 0;
       submitted.requestId = null;
-      writings.delete(submittedTheme);
-      if (theme.id === submittedTheme) writing.value = '';
+      writings.delete(artwork.theme);
+      if (theme.id === artwork.theme) writing.value = '';
       paintSoon();
       message(result.status === 'pending' ? '작품을 보냈어요! 선생님이 확인하면 전시에 올라가요.' : '작품이 전시 화면에 올라갔어요!');
     } catch (error) {
@@ -1200,7 +1254,7 @@ async function startStudent() {
   setTheme(state);
   let disconnected = false;
   watchState({
-    cloud: state.cloud, statePath: '/api/room' + suffix, eventPath: '/api/events' + suffix, interval: 7000,
+    polling: state.cloud, statePath: '/api/room' + suffix, eventPath: '/api/events' + suffix, interval: 7000,
     stateHandler: setTheme,
     onOpen: () => {
       if (disconnected) message('다시 연결됐어요.');
@@ -1214,6 +1268,9 @@ async function startStudent() {
 }
 
 const viewOptions = new URLSearchParams(location.search);
-if (location.pathname === '/draw') startStudent();
+if (/^\/draw\/?$/.test(location.pathname)) {
+  if (viewOptions.get('view') === 'gallery') startExhibition(viewOptions, true);
+  else startStudent();
+}
 else if (viewOptions.get('view') === 'qr') startQrWindow(viewOptions.get('kind'));
-else startHost(viewOptions);
+else startExhibition(viewOptions);

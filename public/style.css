@@ -287,6 +287,7 @@ input[type=checkbox] { accent-color: var(--accent); width: 17px; height: 17px; m
 .display-window .topbar { display: none; }
 .exhibit-window .host-layout { display: block; padding: 0; }
 .exhibit-window :is(.rail, .lesson, .wall-caption) { display: none; }
+.student-exhibit .wall .project-qr-group { display: none; }
 .qr-window { min-height: 100dvh; display: grid; align-content: center; justify-items: center; gap: 12px; padding: 16px; text-align: center; }
 .qr-window h1 { font-size: clamp(19px, 4.5vw, 34px); }
 .qr-window .large-qr { width: min(100%, 780px, max(140px, calc(100dvh - 144px))); }
@@ -335,13 +336,15 @@ body.student-page { background: var(--paper); color: var(--paper-ink); color-sch
 .student-intro h1 { font: 800 clamp(27px, 6.7vw, 42px)/1.2 var(--font-display); letter-spacing: -.06em; margin: 4px 0 8px; }
 .student-intro p { font-size: 14px; color: var(--paper-muted); }
 .student-intro .student-occasion { color: var(--paper-strong); font-weight: 750; }
-.student-village-card {
-  display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 11px;
-  margin-bottom: 13px; padding: 11px 12px; border: 1px solid var(--paper-border); border-radius: 10px;
-  background: var(--paper-active); color: var(--paper-strong); text-decoration: none;
+.student-destinations { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-bottom: 15px; }
+.student-destination {
+  display: flex; align-items: center; gap: 8px; min-height: 64px; padding: 9px;
+  border: 1px solid var(--paper-strong); border-radius: 10px;
+  background: var(--paper-active); color: var(--paper-strong); text-decoration: none; line-height: 1.3;
 }
-.student-village-card:hover { border-color: var(--paper-strong); }
-.student-village-card small { display: block; color: var(--paper-muted); font-size: 12px; }
+.student-destination:hover { background: var(--paper-strong); color: var(--white); }
+.student-destination strong { display: block; font-size: clamp(14px, 3.8vw, 17px); }
+.student-destination small { display: block; margin-top: 3px; font-size: 12px; }
 .compose-modes { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-bottom: 10px; }
 .compose-mode {
   display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-height: 44px;
@@ -402,6 +405,10 @@ body.student-page { background: var(--paper); color: var(--paper-ink); color-sch
 .student-status { font-size: 13px; color: var(--paper-strong); margin: 6px 0; font-weight: 650; }
 .student-status:empty { margin: 0; }
 .student-status[data-error=true] { color: var(--paper-error); }
+.student-work-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.student-work-actions .button { padding-inline: 6px; }
+.save-artwork { min-height: 49px; border-color: var(--paper-strong); background: var(--paper-panel); color: var(--paper-strong); }
+.save-artwork:not(:disabled):hover { background: var(--paper-active); }
 .send-button { width: 100%; min-height: 49px; background: var(--paper-strong); color: var(--white); font-size: 16px; }
 .send-button:not(:disabled):hover { background: var(--paper-strong-hover); }
 

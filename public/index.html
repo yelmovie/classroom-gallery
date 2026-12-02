@@ -200,11 +200,16 @@
       <h1 id="student-theme"></h1>
       <p id="student-question"></p>
     </section>
-    <a id="student-village-link" class="student-village-card" target="_blank" rel="noopener" hidden>
-      <span data-icon="walk" aria-hidden="true"></span>
-      <span><strong>3D 마을로 들어가기</strong><small>친구들과 전시 작품 둘러보기</small></span>
-      <span data-icon="popup" aria-hidden="true"></span>
-    </a>
+    <nav class="student-destinations" aria-label="그림전 둘러보기">
+      <a id="student-village-link" class="student-destination" target="_blank" rel="noopener">
+        <span data-icon="walk" aria-hidden="true"></span>
+        <span><strong>3D 마을</strong><small id="student-village-hint">3D로 둘러보기</small></span>
+      </a>
+      <a id="student-exhibit-link" class="student-destination" target="_blank" rel="noopener">
+        <span data-icon="gallery" aria-hidden="true"></span>
+        <span><strong>우리 반 전시관</strong><small>친구들 작품 감상하기</small></span>
+      </a>
+    </nav>
     <div class="compose-modes" aria-label="작품 만드는 방법">
       <button id="drawing-mode" type="button" class="compose-mode" aria-pressed="true" aria-controls="drawing-panel"><span data-icon="brush" aria-hidden="true"></span>그림 그리기</button>
       <button id="writing-mode" type="button" class="compose-mode" aria-pressed="false" aria-controls="writing-panel"><span data-icon="chat" aria-hidden="true"></span>글 쓰기</button>
@@ -234,7 +239,10 @@
     </label>
     <p id="student-contents" class="student-contents">그림, 글 또는 둘 다 보낼 수 있어요.</p>
     <p id="student-status" class="student-status" role="status"></p>
-    <button id="send-drawing" type="button" class="button send-button" disabled><span data-icon="send" aria-hidden="true"></span><span>작품 보내기</span></button>
+    <div class="student-work-actions">
+      <button id="save-artwork" type="button" class="button save-artwork" disabled><span data-icon="download" aria-hidden="true"></span><span>내 작품 저장하기</span></button>
+      <button id="send-drawing" type="button" class="button send-button" disabled><span data-icon="send" aria-hidden="true"></span><span>작품 보내기</span></button>
+    </div>
   </main>
 </body>
 </html>
