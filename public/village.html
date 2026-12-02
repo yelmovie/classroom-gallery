@@ -15,7 +15,7 @@
   <main id="village-lobby" class="village-lobby">
     <header class="village-lobby-heading">
       <h1 id="village-lobby-title" tabindex="-1">우리 반 3D 마을</h1>
-      <p>가고 싶은 주제를 고르고 같은 마을에 온 친구들과 걸어 봐요.</p>
+      <p data-village-social hidden>가고 싶은 주제를 고르고 같은 마을에 온 친구들과 걸어 봐요.</p>
     </header>
     <div id="village-themes" class="village-themes" aria-label="주제 선택"></div>
     <p id="village-lobby-status" class="village-lobby-status" role="status">열린 마을을 확인하고 있어요.</p>
@@ -51,9 +51,9 @@
     </aside>
 
     <div class="village-presence">
-      <span id="village-count"></span>
+      <span id="village-count" data-village-social></span>
       <button id="village-art-open" class="button button-secondary" type="button">전시 작품 <span id="village-art-count" hidden></span></button>
-      <details id="village-chat" class="village-chat">
+      <details id="village-chat" class="village-chat" data-village-social>
         <summary class="button button-secondary">대화</summary>
         <section class="village-chat-panel" aria-labelledby="village-chat-title">
           <h2 id="village-chat-title">마을 대화</h2>
@@ -135,7 +135,7 @@
       <header class="village-art-head">
         <div>
           <h2 id="village-art-title">전시 작품</h2>
-          <p id="village-gifts-left" role="status">선물 수를 확인하고 있어요.</p>
+          <p id="village-gifts-left" role="status" data-village-social>선물 수를 확인하고 있어요.</p>
         </div>
         <button id="village-art-close" class="button button-secondary" type="button">닫기</button>
       </header>
@@ -148,7 +148,7 @@
           <canvas id="village-art-canvas" width="540" height="540" aria-label="친구가 그린 작품"></canvas>
           <p id="village-art-message"></p>
         </div>
-        <section class="village-art-appreciation" aria-labelledby="village-art-appreciation-title">
+        <section class="village-art-appreciation" aria-labelledby="village-art-appreciation-title" data-village-social>
           <h3 id="village-art-appreciation-title">선물과 칭찬</h3>
           <p id="village-art-gift-count"></p>
           <div class="village-gift-form">

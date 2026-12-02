@@ -9,7 +9,7 @@ export default defineConfig({
     previewUrls: false,
     assets: {
       htmlHandling: 'none',
-      runWorkerFirst: ['/', '/draw', '/draw/', '/index.html', '/api/*'],
+      runWorkerFirst: ['/', '/draw', '/draw/', '/index.html', '/village', '/village/', '/village.html', '/api/*'],
     },
     env: {
       ASSETS: bindings.assets(),

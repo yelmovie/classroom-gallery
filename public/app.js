@@ -996,7 +996,7 @@ async function startStudent() {
   const galleryUrl = '/draw' + suffix + '&view=gallery';
   get('student-exhibit-link').href = galleryUrl;
   get('student-village-link').href = state.villageUrl || galleryUrl + '&mode=3d';
-  if (state.villageUrl) put('student-village-hint', '친구들과 함께 걷기');
+  if (state.villageUrl) put('student-village-hint', state.cloud ? '캐릭터로 자유롭게 걷기' : '친구들과 함께 걷기');
 
   const canvas = get('drawing');
   const writing = get('student-message');

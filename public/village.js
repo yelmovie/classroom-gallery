@@ -1,6 +1,7 @@
 import { THEMES } from './themes.js';
 import { paintDrawing } from './art.js';
-import { villageCharacter } from './village-characters.js';
+import { VILLAGE_CHARACTERS, villageCharacter } from './village-characters.js';
+import { spawnPosition } from './village-navigation.js';
 
 const byId = (id) => document.getElementById(id);
 const lobby = byId('village-lobby');
@@ -25,12 +26,13 @@ const commentInput = byId('village-art-comment-input');
 const commentSend = byId('village-art-comment-send');
 const giftPlace = byId('village-art-gift');
 const giftTypes = [...document.querySelectorAll('[data-village-gift]')];
+const socialControls = document.querySelectorAll('[data-village-social]');
 const room = new URLSearchParams(location.search).get('room');
 const roomQuery = '?room=' + encodeURIComponent(room ?? '');
 const storageKey = 'classroom-village:' + room;
 const deviceKey = 'classroom-village-device-v1';
-const clientId = deviceId();
 const maxChatLength = 60;
+const soloPoseDuration = { cheer: 1600, jump: 1550 };
 const keyDirection = {
   arrowleft: 'left', a: 'left', arrowright: 'right', d: 'right',
   arrowup: 'up', w: 'up', arrowdown: 'down', s: 'down',
@@ -39,6 +41,7 @@ const vectors = { left: [-1, 0], right: [1, 0], up: [0, -1], down: [0, 1] };
 const pressedKeys = new Map();
 const pressedPointers = new Map();
 let visit;
+let clientId;
 let lobbyRequest = 0;
 let runtimeRetry = 0;
 let composingChat = false;
@@ -144,7 +147,8 @@ function lobbyStatus(text, error = false) {
 }
 
 function renderCatalog(info) {
-  const buttons = Object.values(THEMES).map((theme) => {
+  const themes = info.solo ? [THEMES[info.theme]] : Object.values(THEMES);
+  const buttons = themes.map((theme) => {
     const button = document.createElement('button');
     button.type = 'button';
     button.className = 'village-theme';
@@ -152,17 +156,20 @@ function renderCatalog(info) {
     button.style.setProperty('--village-theme-image', 'url(' + theme.image + ')');
     const title = document.createElement('strong');
     title.textContent = theme.name;
-    const count = document.createElement('small');
-    const total = info.counts[theme.id] ?? 0;
-    count.textContent = total + ' / ' + info.capacity + '명' + (total >= info.capacity ? ' · 만석' : '');
-    button.append(title, count);
+    button.append(title);
+    if (!info.solo) {
+      const total = info.counts[theme.id] ?? 0;
+      const count = document.createElement('small');
+      count.textContent = total + ' / ' + info.capacity + '명' + (total >= info.capacity ? ' · 만석' : '');
+      button.append(count);
+    }
     if (theme.id === info.theme) {
       const note = document.createElement('span');
       note.className = 'village-theme-note';
       note.textContent = '선생님이 고른 주제';
       button.append(note);
     }
-    button.addEventListener('click', () => void enter(theme.id));
+    button.addEventListener('click', () => void enter(theme.id, info.solo === true));
     return button;
   });
   catalog.replaceChildren(...buttons);
@@ -179,20 +186,26 @@ async function loadLobby({ resume = false, text = '', error = false } = {}) {
   try {
     const info = await request('info');
     if (visit || round !== lobbyRequest) return;
+    for (const control of socialControls) control.hidden = info.solo === true;
     renderCatalog(info);
     lobbyStatus(text, error);
-    const saved = resume && savedSession();
-    if (saved) void enter(saved.theme);
+    if (resume) {
+      if (info.solo) void enter(info.theme, true);
+      else {
+        const saved = savedSession();
+        if (saved) void enter(saved.theme);
+      }
+    }
   } catch (failure) {
     if (visit || round !== lobbyRequest) return;
-    lobbyStatus(failure instanceof VillageError ? failure.message : '같은 Wi-Fi에 연결했는지 확인하고 다시 시도해 주세요.', true);
+    lobbyStatus(failure instanceof VillageError ? failure.message : '연결을 확인하고 다시 시도해 주세요.', true);
     retry.hidden = false;
   }
 }
 
 function updateChatControls(current = visit) {
   const length = [...chatInput.value].length;
-  chatButton.disabled = !canAct(current) || (chatChannel.value === 'direct' && !current.targetId) ||
+  chatButton.disabled = !canAct(current) || current.solo || (chatChannel.value === 'direct' && !current.targetId) ||
     composingChat || length > maxChatLength || !chatInput.value.trim();
   put('village-chat-count', length + ' / ' + maxChatLength + '자');
 }
@@ -276,7 +289,7 @@ function controls(current) {
   put('village-sit', seated ? '일어서기' : '앉기');
   sitButton.setAttribute('aria-pressed', String(seated));
   updateMovement(current);
-  put('village-count', '지금 ' + current.players.length + ' / ' + current.capacity + '명');
+  if (!current.solo) put('village-count', '지금 ' + current.players.length + ' / ' + current.capacity + '명');
   updateChatControls(current);
   updateAppreciationControls(current);
 }
@@ -326,6 +339,7 @@ function endVisit(current, { suspend = false, text = '', error = false } = {}) {
   clearTimeout(current.buttonTimer);
   clearTimeout(current.artTimer);
   clearTimeout(current.shoutTimer);
+  clearTimeout(current.soloPoseTimer);
   clearInterval(current.penaltyTimer);
   clearInput(current);
   current.controller.abort();
@@ -342,7 +356,7 @@ function endVisit(current, { suspend = false, text = '', error = false } = {}) {
   resetAppreciationComposer();
   window.dispatchEvent(new CustomEvent('gallery-stop-music'));
   if (suspend) return;
-  saveSession(undefined);
+  if (!current.solo) saveSession(undefined);
   byId('village-lobby-title').focus();
   lobbyStatus(text || '마을을 나왔어요.', error);
   void release.then(() => loadLobby({ text, error }));
@@ -531,12 +545,18 @@ function flushMove(current) {
 
 function queueMove(current, { x, z, yaw, moving }) {
   if (visit !== current || !current.connected || penaltySeconds(current) || ![x, z, yaw].every(Number.isFinite)) return;
+  if (current.solo) {
+    Object.assign(current.players[0], { x, z, yaw });
+    if (moving && current.action !== 'walk') updateSoloPose(current, 'walk');
+    else if (!moving && current.action === 'walk') updateSoloPose(current, 'idle');
+    return;
+  }
   current.pendingMove = { x, z, yaw, action: moving ? 'walk' : 'idle' };
   flushMove(current);
 }
 
 async function command(current, path, body, apply = applyState) {
-  if (!canAct(current)) return false;
+  if (!canAct(current) || current.solo) return false;
   current.command = true;
   controls(current);
   try {
@@ -572,9 +592,27 @@ async function command(current, path, body, apply = applyState) {
   }
 }
 
+function updateSoloPose(current, action) {
+  clearTimeout(current.soloPoseTimer);
+  current.action = action;
+  const player = current.players[0];
+  player.action = action;
+  player.poseSequence += 1;
+  current.renderer.syncPlayers(current.players, current.id);
+  controls(current);
+  const duration = soloPoseDuration[action];
+  if (duration) current.soloPoseTimer = setTimeout(() => updateSoloPose(current, 'idle'), duration);
+}
+
 async function setPose(action) {
   const current = visit;
   if (!current || performingPose(current)) return;
+  if (current.solo) {
+    if (!canAct(current)) return;
+    clearInput(current);
+    updateSoloPose(current, action);
+    return;
+  }
   try { await command(current, 'action', { action }); } catch (error) {
     if (visit === current && error instanceof VillageError) put('village-scene-status', error.message);
   }
@@ -613,7 +651,7 @@ function artStatus(id, text, error = false) {
 function updateAppreciationControls(current = visit) {
   const remaining = current?.giftsRemaining;
   put('village-gifts-left', Number.isInteger(remaining) ? '남은 선물 ' + remaining + '개' : '선물 수를 확인하고 있어요.');
-  const allowed = canAct(current) && current.artworks.has(current.artId);
+  const allowed = canAct(current) && !current.solo && current.artworks.has(current.artId);
   const length = [...commentInput.value].length;
   giftPlace.disabled = !allowed || !(remaining > 0);
   commentSend.disabled = !allowed || composingComment || length > maxChatLength || !commentInput.value.trim();
@@ -779,7 +817,9 @@ function openArtwork(current, id) {
 
 async function pollArtwork(current) {
   try {
-    const result = await request('/api/room', { theme: current.theme, signal: current.controller.signal });
+    const result = await request(current.solo ? '/api/exhibition' : '/api/room', {
+      theme: current.theme, signal: current.controller.signal,
+    });
     if (visit !== current || current.artRevision === result.revision || result.revision < (current.artMutationRevision ?? 0)) return;
     const drawings = (result.drawings ?? []).filter((drawing) => drawing.theme === current.theme && drawing.status === 'published');
     current.artRevision = result.revision;
@@ -817,7 +857,7 @@ async function showVillage(current) {
   let imported = false;
   current.loadTimer = setTimeout(() => {
     if (!imported) runtimeRetry += 1;
-    failVisit(current, '마을 장면이 오래 걸려요. Wi-Fi 연결을 확인하고 다시 들어와 주세요.');
+    failVisit(current, '마을 장면을 여는 데 시간이 오래 걸려요. 연결을 확인하고 다시 들어와 주세요.');
   }, 15000);
 
   try {
@@ -856,15 +896,31 @@ async function showVillage(current) {
   }
 }
 
-async function enter(theme) {
+async function enter(theme, solo = false) {
   if (visit || !Object.hasOwn(THEMES, theme)) return;
   const current = {
-    theme, controller: new AbortController(), operation: 0, artworks: new Map(), viewed: new Set(),
+    theme, solo, controller: new AbortController(), operation: 0, artworks: new Map(), viewed: new Set(),
     appreciationAttempts: new Map(), giftType: 'star',
   };
   visit = current;
   for (const button of catalog.querySelectorAll('button')) button.disabled = true;
   lobbyStatus(THEMES[theme].name + ' 마을에 들어가고 있어요.');
+  if (solo) {
+    const start = spawnPosition(theme);
+    const next = spawnPosition(theme, 1);
+    const player = {
+      ...start,
+      id: 'solo',
+      variant: Math.floor(Math.random() * VILLAGE_CHARACTERS[theme].length),
+      yaw: Math.atan2(next.x - start.x, next.z - start.z),
+      action: 'idle',
+      poseSequence: 0,
+    };
+    applyState(current, { id: player.id, players: [player] });
+    void showVillage(current);
+    return;
+  }
+  clientId ??= deviceId();
   const saved = savedSession();
   const resume = saved?.theme === theme ? saved.token : undefined;
   const join = (token) => request('join', {
@@ -1074,11 +1130,11 @@ document.addEventListener('focusout', () => queueMicrotask(() => { if (visit) up
 window.addEventListener('blur', () => clearInput());
 document.addEventListener('visibilitychange', () => {
   const current = visit;
-  if (!current?.token) return;
+  if (!current) return;
   if (document.hidden) clearInput(current);
   updateMovement(current);
   current.renderer?.setPaused(document.hidden);
-  if (!document.hidden) {
+  if (!document.hidden && current.token) {
     clearTimeout(current.pollTimer);
     void poll(current);
   }

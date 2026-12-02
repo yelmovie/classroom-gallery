@@ -26,6 +26,7 @@
   background-position: center;
 }
 .village-theme:disabled { cursor: wait; }
+.village-theme:only-child { grid-column: 1 / -1; }
 .village-theme:not(:disabled):hover { border-color: var(--mint); }
 .village-theme strong { font-size: clamp(17px, 4vw, 25px); line-height: 1.24; }
 .village-theme small { color: var(--stage-soft); font-size: 13px; font-weight: 650; }

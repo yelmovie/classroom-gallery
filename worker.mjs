@@ -93,6 +93,10 @@ function joinUrl(origin, room) {
   return `${origin}/draw?room=${room}`;
 }
 
+function villageUrl(origin, room) {
+  return `${origin}/village?room=${room}`;
+}
+
 function roomCall(ctx, room, origin, pathname, options = {}) {
   const headers = new Headers({
     'X-Gallery-Room': room,
@@ -149,7 +153,7 @@ async function api(request, env, ctx, url) {
   const { pathname, searchParams, origin } = url;
   if (method === 'POST' && pathname === '/api/host/start') return startClass(request, env, ctx, url);
 
-  if ((method === 'GET' && (pathname === '/api/room' || pathname === '/api/exhibition')) ||
+  if ((method === 'GET' && ['/api/room', '/api/exhibition', '/api/village/info'].includes(pathname)) ||
       (method === 'POST' && pathname === '/api/draw')) {
     const room = searchParams.get('room');
     if (!room || !ROOM_CODE.test(room)) throw roomNotFound();
@@ -168,8 +172,7 @@ async function api(request, env, ctx, url) {
     if (pathname === '/api/qr') {
       const permission = await roomCall(ctx, owner.room, origin, '/owner', { ownerHash });
       if (!permission.ok) return permission;
-      const studentUrl = joinUrl(origin, owner.room);
-      const target = searchParams.get('kind') === 'village' ? studentUrl + '&view=gallery&mode=3d' : studentUrl;
+      const target = searchParams.get('kind') === 'village' ? villageUrl(origin, owner.room) : joinUrl(origin, owner.room);
       const svg = await QRCode.toString(target, { errorCorrectionLevel: 'M', margin: 3 });
       return new Response(svg, {
         headers: { 'Content-Type': 'image/svg+xml', 'Cache-Control': 'no-store' },
@@ -188,8 +191,14 @@ export default {
     try {
       const url = new URL(request.url);
       if (url.pathname.startsWith('/api/')) return await api(request, env, ctx, url);
-      if (['/', '/draw', '/draw/', '/index.html'].includes(url.pathname)) {
-        url.pathname = '/index.html';
+      if (['/draw', '/draw/'].includes(url.pathname) &&
+          url.searchParams.get('view') === 'gallery' && url.searchParams.get('mode') === '3d') {
+        const room = url.searchParams.get('room');
+        if (room && ROOM_CODE.test(room)) return Response.redirect(villageUrl(url.origin, room));
+      }
+      const villagePage = ['/village', '/village/', '/village.html'].includes(url.pathname);
+      if (villagePage || ['/', '/draw', '/draw/', '/index.html'].includes(url.pathname)) {
+        url.pathname = villagePage ? '/village.html' : '/index.html';
         url.search = '';
         const asset = await env.ASSETS.fetch(new Request(url, request));
         const page = new Response(asset.body, asset);
@@ -347,14 +356,18 @@ export class GalleryRoom extends DurableObject {
         this.#initialize(ownerHash);
         return this.#hostSnapshot(this.meta, room, origin, undefined, 201);
       }
-      if (pathname === '/room' || pathname === '/exhibition' || pathname === '/draw') {
+      if (['/room', '/exhibition', '/village/info', '/draw'].includes(pathname)) {
         if (!meta) throw roomNotFound();
         if (pathname === '/room') {
-          return renderJson({ theme: meta.theme, review: meta.review, revision: meta.version, cloud: true });
+          return renderJson({
+            theme: meta.theme, review: meta.review, revision: meta.version, cloud: true,
+            villageUrl: villageUrl(origin, room),
+          });
         }
         if (pathname === '/exhibition') {
           return this.#exhibitionSnapshot(meta, room, request.headers.get('If-None-Match'));
         }
+        if (pathname === '/village/info') return renderJson({ theme: meta.theme, solo: true });
         return this.#submit(meta, body);
       }
 
