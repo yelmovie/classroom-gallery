@@ -1,0 +1,30 @@
+{
+  "name": "classroom-gallery",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "prestart": "npm run build:3d",
+    "start": "node server.mjs",
+    "check": "node --check server.mjs && node --check worker.mjs && node --check lib/gallery.mjs && node --check lib/village-presence.mjs && node --check public/themes.js && node --check public/art.js && node --check public/app.js && node --check public/music.js && node --check public/music-library.js && node --check public/village.js && node --check public/village-characters.js && node --check public/village-navigation.js && node --check src/exhibit-3d/gameplay.js && node --check src/exhibit-3d/index.js && node --check src/exhibit-3d/camera-path.js && node --check src/exhibit-3d/avatars.js && node --check src/exhibit-3d/layout.js && node --check src/exhibit-3d/artwork.js",
+    "build:3d": "vite build --config vite.exhibit.config.ts",
+    "predev": "npm run build:3d",
+    "dev": "cf dev",
+    "prebuild": "npm run build:3d",
+    "build": "cf build",
+    "predeploy": "npm run build:3d",
+    "deploy": "cf deploy"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "qrcode": "1.5.4",
+    "three": "0.187.0"
+  },
+  "devDependencies": {
+    "@cloudflare/vite-plugin": "2.0.0-rc.7",
+    "cf": "1.0.0-rc.6",
+    "vite": "8.4.0"
+  }
+}

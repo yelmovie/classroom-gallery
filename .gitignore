@@ -1,0 +1,11 @@
+/node_modules/
+/data/
+/.work/
+.DS_Store
+._*
+/.cloudflare/
+/.dev.vars*
+/.env*
+/dist/
+/public/exhibit-3d/runtime/
+__pycache__/

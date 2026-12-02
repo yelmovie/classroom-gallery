@@ -1,0 +1,181 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content">
+  <meta name="theme-color" content="#101716">
+  <title>우리 반 3D 마을</title>
+  <link rel="stylesheet" href="/style.css">
+  <link rel="stylesheet" href="/music.css">
+  <link rel="stylesheet" href="/village.css">
+  <script type="module" src="/music.js"></script>
+  <script type="module" src="/village.js"></script>
+</head>
+<body class="village-page">
+  <main id="village-lobby" class="village-lobby">
+    <header class="village-lobby-heading">
+      <h1 id="village-lobby-title" tabindex="-1">우리 반 3D 마을</h1>
+      <p>가고 싶은 주제를 고르고 같은 마을에 온 친구들과 걸어 봐요.</p>
+    </header>
+    <div id="village-themes" class="village-themes" aria-label="주제 선택"></div>
+    <p id="village-lobby-status" class="village-lobby-status" role="status">열린 마을을 확인하고 있어요.</p>
+    <button id="village-retry" class="button button-primary" type="button" hidden>다시 확인</button>
+    <noscript>브라우저에서 JavaScript를 켜면 마을에 들어갈 수 있어요.</noscript>
+  </main>
+
+  <main id="village-stage" class="village-stage" hidden>
+    <div id="village-scene" class="village-scene"></div>
+    <div class="village-stage-top">
+      <div class="village-scene-title">
+        <p id="village-topic"></p>
+        <h1 id="village-stage-title" tabindex="-1"></h1>
+        <div class="village-character-card" aria-label="내 캐릭터">
+          <div><span>내 캐릭터</span> <strong id="village-character-name"></strong></div>
+          <p id="village-character-role"></p>
+          <p id="village-character-detail"></p>
+        </div>
+      </div>
+      <div class="village-stage-actions">
+        <details id="village-music" class="village-music">
+          <summary class="button button-secondary">음악</summary>
+          <div id="music-tools"></div>
+        </details>
+        <button id="village-leave" class="button button-secondary" type="button">나가기</button>
+      </div>
+    </div>
+    <div id="project-music" hidden></div>
+
+    <aside id="village-shout" class="village-shout" role="status" hidden>
+      <strong id="village-shout-person"></strong>
+      <p id="village-shout-text"></p>
+    </aside>
+
+    <div class="village-presence">
+      <span id="village-count"></span>
+      <button id="village-art-open" class="button button-secondary" type="button">전시 작품 <span id="village-art-count" hidden></span></button>
+      <details id="village-chat" class="village-chat">
+        <summary class="button button-secondary">대화</summary>
+        <section class="village-chat-panel" aria-labelledby="village-chat-title">
+          <h2 id="village-chat-title">마을 대화</h2>
+          <ol id="village-chat-list" class="village-chat-list" aria-live="polite" aria-relevant="additions"></ol>
+          <p id="village-chat-empty" class="village-chat-empty">아직 대화가 없어요.</p>
+          <form id="village-chat-form" class="village-chat-form">
+            <div class="village-chat-targets">
+              <label>보내기 방식
+                <select id="village-chat-channel">
+                  <option value="direct">친구에게</option>
+                  <option value="all">전체 외치기</option>
+                </select>
+              </label>
+              <label id="village-chat-recipient-label">받는 친구
+                <select id="village-chat-recipient"><option value="">친구 선택</option></select>
+              </label>
+            </div>
+            <div class="village-chat-compose">
+              <textarea id="village-chat-input" rows="1" maxlength="120" enterkeyhint="send" placeholder="친구에게 할 말" aria-label="친구에게 할 말" aria-describedby="village-chat-rules village-chat-count"></textarea>
+              <button id="village-chat-send" class="button button-primary" type="submit" disabled>보내기</button>
+            </div>
+            <div class="village-chat-meta">
+              <p id="village-chat-rules">우리 이름과 연락처는 쓰지 않아요.</p>
+              <span id="village-chat-count">0 / 60자</span>
+            </div>
+            <p id="village-chat-status" class="village-chat-status" role="status"></p>
+          </form>
+        </section>
+      </details>
+    </div>
+
+    <div class="village-controls">
+      <p id="village-scene-status" class="village-scene-status" role="status"></p>
+      <div id="village-penalty" class="village-penalty" role="status" hidden>
+        이동과 대화를 잠시 쉬어요. 남은 시간 <strong id="village-penalty-seconds" aria-live="off"></strong>
+      </div>
+      <div class="village-control-bar">
+        <div class="village-steps" role="group" aria-label="방향 이동">
+          <button id="village-forward" class="button button-secondary" type="button" data-village-direction="up" aria-label="앞으로" aria-keyshortcuts="ArrowUp W" aria-disabled="true">↑</button>
+          <button id="village-left" class="button button-secondary" type="button" data-village-direction="left" aria-label="왼쪽으로" aria-keyshortcuts="ArrowLeft A" aria-disabled="true">←</button>
+          <button id="village-back" class="button button-secondary" type="button" data-village-direction="down" aria-label="뒤로" aria-keyshortcuts="ArrowDown S" aria-disabled="true">↓</button>
+          <button id="village-right" class="button button-secondary" type="button" data-village-direction="right" aria-label="오른쪽으로" aria-keyshortcuts="ArrowRight D" aria-disabled="true">→</button>
+        </div>
+        <div class="village-other-controls">
+          <div class="village-poses" role="group" aria-label="내 캐릭터 동작">
+            <button id="village-sit" class="button button-secondary" type="button" aria-pressed="false" disabled>앉기</button>
+            <button id="village-cheer" class="button button-secondary" type="button" disabled>만세</button>
+          </div>
+          <details id="village-camera" class="village-camera">
+            <summary class="button button-secondary">시점</summary>
+            <section class="village-camera-panel" aria-label="시점과 이동 방식">
+              <div class="village-camera-actions">
+                <button id="village-rotate-left" class="button button-secondary" type="button" aria-label="시점 왼쪽으로 돌리기">왼쪽</button>
+                <button id="village-rotate-right" class="button button-secondary" type="button" aria-label="시점 오른쪽으로 돌리기">오른쪽</button>
+                <button id="village-camera-height" class="button button-secondary" type="button">높이</button>
+                <button id="village-zoom-in" class="button button-secondary" type="button" aria-label="확대">+</button>
+                <button id="village-zoom-out" class="button button-secondary" type="button" aria-label="축소">−</button>
+                <button id="village-camera-reset" class="button button-secondary" type="button">내 캐릭터로</button>
+              </div>
+              <p class="village-camera-help village-camera-mouse">휠로 확대·축소하고, 화면을 끌어 시야를 옮겨요. 우클릭으로 끌면 회전해요.</p>
+              <p class="village-camera-help village-camera-touch">화면을 끌어 시야를 옮기고 두 손가락으로 확대·축소해요.</p>
+              <p class="village-camera-help">빈 바닥을 누르면 그곳으로 걸어요.</p>
+              <label>이동 방식
+                <select id="village-control-mode">
+                  <option value="both">방향 조작과 바닥 터치</option>
+                  <option value="key">방향 조작만</option>
+                  <option value="tap">바닥 터치만</option>
+                </select>
+              </label>
+            </section>
+          </details>
+          <small class="village-keyboard-hint">방향키 또는 WASD</small>
+        </div>
+      </div>
+    </div>
+
+    <dialog id="village-art-dialog" class="village-art-dialog" aria-labelledby="village-art-title">
+      <header class="village-art-head">
+        <div>
+          <h2 id="village-art-title">전시 작품</h2>
+          <p id="village-gifts-left" role="status">선물 수를 확인하고 있어요.</p>
+        </div>
+        <button id="village-art-close" class="button button-secondary" type="button">닫기</button>
+      </header>
+      <div id="village-art-gallery">
+        <p id="village-art-empty" class="village-art-empty">아직 전시된 작품이 없어요.</p>
+        <div id="village-art-choices" class="village-art-choices"></div>
+      </div>
+      <div id="village-art-detail" hidden>
+        <div class="village-art-reading">
+          <canvas id="village-art-canvas" width="540" height="540" aria-label="친구가 그린 작품"></canvas>
+          <p id="village-art-message"></p>
+        </div>
+        <section class="village-art-appreciation" aria-labelledby="village-art-appreciation-title">
+          <h3 id="village-art-appreciation-title">선물과 칭찬</h3>
+          <p id="village-art-gift-count"></p>
+          <div class="village-gift-form">
+            <div id="village-gift-types" class="village-gift-types" role="group" aria-label="선물 종류">
+              <button class="button button-secondary" type="button" data-village-gift="star" aria-pressed="true">별</button>
+              <button class="button button-secondary" type="button" data-village-gift="flower" aria-pressed="false">꽃</button>
+              <button class="button button-secondary" type="button" data-village-gift="heart" aria-pressed="false">하트</button>
+            </div>
+            <button id="village-art-gift" class="button button-primary" type="button" disabled>선물 놓기</button>
+          </div>
+          <p id="village-art-gift-status" class="village-chat-status" role="status"></p>
+          <h4>친구들의 칭찬</h4>
+          <ol id="village-art-comments" class="village-art-comments"></ol>
+          <p id="village-art-comments-empty" class="village-art-empty">아직 칭찬 댓글이 없어요.</p>
+          <form id="village-art-comment-form" class="village-chat-form">
+            <div class="village-chat-compose">
+              <textarea id="village-art-comment-input" rows="1" maxlength="120" enterkeyhint="send" aria-label="이 작품의 칭찬 댓글" aria-describedby="village-art-comment-count" placeholder="어떤 부분이 좋았나요?"></textarea>
+              <button id="village-art-comment-send" class="button button-primary" type="submit" disabled>댓글 쓰기</button>
+            </div>
+            <div class="village-chat-meta"><span id="village-art-comment-count">0 / 60자</span></div>
+            <p id="village-art-comment-status" class="village-chat-status" role="status"></p>
+          </form>
+        </section>
+        <footer class="village-art-foot">
+          <button id="village-art-back" class="button button-secondary" type="button">전체 작품</button>
+        </footer>
+      </div>
+    </dialog>
+  </main>
+</body>
+</html>

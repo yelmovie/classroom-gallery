@@ -1,0 +1,372 @@
+.village-lobby {
+  width: min(100%, 920px);
+  margin: 0 auto;
+  padding: clamp(28px, 6vw, 64px) clamp(16px, 4vw, 36px) 40px;
+}
+.village-lobby-heading { margin-bottom: 20px; }
+.village-lobby-heading h1 {
+  font: 800 clamp(32px, 7vw, 60px)/1.15 var(--font-display);
+  letter-spacing: -.07em;
+}
+.village-lobby-heading p { margin-top: 8px; color: var(--muted); }
+.village-themes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.village-theme {
+  display: flex;
+  min-height: clamp(135px, 23vw, 210px);
+  flex-direction: column;
+  justify-content: end;
+  gap: 4px;
+  text-align: left;
+  padding: clamp(12px, 3vw, 22px);
+  border: 1px solid var(--stroke-light);
+  border-radius: 14px;
+  background-image: linear-gradient(0deg, var(--stage-shadow) 0%, var(--stage-glass) 28%, transparent 88%), var(--village-theme-image);
+  background-color: var(--surface);
+  background-size: cover;
+  background-position: center;
+}
+.village-theme:disabled { cursor: wait; }
+.village-theme:not(:disabled):hover { border-color: var(--mint); }
+.village-theme strong { font-size: clamp(17px, 4vw, 25px); line-height: 1.24; }
+.village-theme small { color: var(--stage-soft); font-size: 13px; font-weight: 650; }
+.village-theme-note { color: var(--accent); font-size: 11px; font-weight: 800; }
+.village-lobby-status { margin: 14px 0 8px; color: var(--muted); min-height: 24px; }
+.village-lobby-status[data-error="true"] { color: var(--danger); }
+
+.village-stage {
+  position: fixed;
+  inset: 0;
+  height: var(--village-live-height, 100dvh);
+  isolation: isolate;
+  overflow: hidden;
+  background: var(--stage-base);
+  color: var(--stage-ink);
+}
+.village-scene, .village-stage-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.village-scene {
+  z-index: 0;
+  background-image: linear-gradient(var(--stage-shade), transparent 50%), var(--village-scene-image);
+  background-position: center, center 60%;
+  background-size: cover;
+}
+.village-stage-canvas canvas { width: 100%; height: 100%; display: block; }
+.village-bubbles {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  overflow: hidden;
+  pointer-events: none;
+}
+.village-bubble {
+  --bubble-fill: var(--stage-ink);
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: max-content;
+  max-width: min(150px, 55vw);
+  padding: 5px 8px;
+  border: 1px solid var(--stroke-light);
+  border-radius: 11px;
+  background: var(--bubble-fill);
+  color: var(--paper-ink);
+  filter: drop-shadow(0 2px 3px var(--stage-shadow));
+  font-size: 13px;
+  font-weight: 750;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+.village-bubble.is-mine { --bubble-fill: var(--mint); }
+.village-bubble.is-shout { --bubble-fill: var(--accent); max-width: min(220px, 70vw); font-size: 16px; }
+.village-bubble::after {
+  content: '';
+  position: absolute;
+  bottom: -4px;
+  left: calc(50% - 3px);
+  width: 7px;
+  height: 7px;
+  border-right: 1px solid var(--stroke-light);
+  border-bottom: 1px solid var(--stroke-light);
+  background: var(--bubble-fill);
+  transform: rotate(45deg);
+}
+.village-bubble > span {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
+}
+.village-nameplate {
+  position: absolute;
+  top: 0;
+  left: 0;
+  min-height: 27px;
+  padding: 2px 7px;
+  border: 1px solid var(--stage-line);
+  border-radius: 7px;
+  background: var(--stage-glass);
+  color: var(--stage-ink);
+  font-size: 12px;
+  font-weight: 750;
+  white-space: nowrap;
+  pointer-events: auto;
+}
+.village-nameplate.is-selected { border-color: var(--accent); color: var(--accent); }
+.village-nameplate.is-mine { color: var(--mint); pointer-events: none; }
+.village-stage-top {
+  position: absolute;
+  z-index: 2;
+  top: max(12px, env(safe-area-inset-top));
+  left: max(12px, env(safe-area-inset-left));
+  right: max(12px, env(safe-area-inset-right));
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 8px;
+}
+.village-scene-title, #village-count, .village-steps, .village-scene-status {
+  border: 1px solid var(--stage-line);
+  background: var(--stage-glass);
+}
+.village-scene-title { min-width: 0; padding: 6px 12px; border-radius: 11px; }
+.village-scene-title p { color: var(--stage-soft); font-size: 11px; }
+.village-scene-title h1 { font-size: clamp(17px, 4.1vw, 28px); letter-spacing: -.05em; line-height: 1.25; }
+.village-character-card { margin-top: 5px; padding-top: 4px; border-top: 1px solid var(--stage-line); }
+.village-character-card span { margin-right: 2px; color: var(--stage-soft); font-size: 10px; }
+.village-character-card strong { color: var(--mint); font-size: 13px; }
+.village-stage-top .button, .village-steps .button { min-height: 52px; touch-action: manipulation; }
+.village-stage-actions { display: flex; flex: none; align-items: start; gap: 5px; }
+.village-music summary { list-style: none; }
+.village-music summary::-webkit-details-marker { display: none; }
+.village-music[open] summary { border-color: var(--mint); }
+.village-music #music-tools {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  width: min(260px, calc(100vw - 24px));
+  max-height: calc(100dvh - 148px);
+  overflow: auto;
+  border: 1px solid var(--stroke-light);
+  border-radius: 11px;
+  background: var(--surface);
+}
+.village-music #music-tools h2 { font-size: 14px; }
+.village-shout {
+  position: absolute;
+  z-index: 4;
+  top: min(142px, 35%);
+  left: 50%;
+  transform: translateX(-50%);
+  width: fit-content;
+  max-width: min(530px, calc(100vw - 24px));
+  padding: 8px 16px;
+  border: 1px solid var(--accent);
+  border-radius: 13px;
+  background: var(--stage-glass);
+  color: var(--stage-ink);
+  text-align: center;
+  pointer-events: none;
+}
+.village-shout strong { color: var(--accent); font-size: 12px; }
+.village-shout p { font-size: clamp(18px, 3.2vw, 29px); font-weight: 800; overflow-wrap: anywhere; }
+.village-presence {
+  position: absolute;
+  z-index: 3;
+  left: max(12px, env(safe-area-inset-left));
+  bottom: max(135px, calc(env(safe-area-inset-bottom) + 123px));
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  pointer-events: none;
+}
+#village-count {
+  padding: 6px 10px;
+  border-radius: 9px;
+  font-size: 13px;
+  font-weight: 700;
+}
+.village-presence button { pointer-events: auto; }
+.village-presence #village-art-open { gap: 4px; }
+#village-art-count { color: var(--mint); font-size: 11px; }
+.village-chat summary { min-height: 46px; list-style: none; pointer-events: auto; }
+.village-chat summary::-webkit-details-marker { display: none; }
+.village-chat[open] summary { border-color: var(--mint); }
+.village-chat-panel {
+  position: absolute;
+  left: 0;
+  bottom: calc(100% + 6px);
+  width: min(340px, calc(100vw - 24px));
+  max-height: min(410px, max(100px, calc(var(--village-live-height, 100dvh) - 190px)));
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 11px;
+  border: 1px solid var(--stroke-light);
+  border-radius: 12px;
+  background: var(--surface);
+  pointer-events: auto;
+}
+.village-chat-panel h2 { font-size: 15px; }
+.village-chat-list { display: grid; gap: 5px; margin: 7px 0; padding: 0; list-style: none; }
+.village-chat-list li { padding: 5px 7px; border-radius: 6px; background: var(--surface-hover); }
+.village-chat-list strong { color: var(--mint); font-size: 12px; }
+.village-chat-list small { margin-left: 5px; color: var(--muted); font-size: 11px; }
+.village-chat-list p { color: var(--ink); font-size: 13px; overflow-wrap: anywhere; white-space: pre-wrap; }
+.village-chat-empty { margin-bottom: 6px; color: var(--muted); font-size: 13px; }
+.village-chat-form { display: grid; gap: 4px; }
+.village-chat-targets { display: grid; gap: 5px; grid-template-columns: 1fr 1fr; }
+.village-chat-targets label, .village-camera-panel label { display: grid; gap: 3px; color: var(--muted); font-size: 12px; }
+.village-chat-targets select, .village-camera-panel select {
+  width: 100%;
+  min-height: 42px;
+  padding: 4px 7px;
+  border: 1px solid var(--stroke-light);
+  border-radius: 7px;
+  background: var(--ground);
+  color: var(--ink);
+  font-size: 16px;
+}
+.village-chat-compose { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 5px; }
+.village-chat-compose textarea {
+  width: 100%;
+  min-height: 44px;
+  resize: vertical;
+  padding: 8px;
+  border: 1px solid var(--stroke-light);
+  border-radius: 8px;
+  background: var(--ground);
+  color: var(--ink);
+  font-size: 16px;
+}
+.village-chat-meta { display: flex; justify-content: space-between; gap: 5px; color: var(--muted); font-size: 11px; }
+.village-chat-meta span { flex: none; }
+.village-chat-status { font-size: 13px; color: var(--stage-soft); }
+.village-chat-status[data-error="true"] { color: var(--danger); }
+.village-controls {
+  position: absolute;
+  z-index: 2;
+  bottom: max(12px, env(safe-area-inset-bottom));
+  left: max(12px, env(safe-area-inset-left));
+  right: max(12px, env(safe-area-inset-right));
+  display: grid;
+  justify-items: center;
+  gap: 5px;
+  pointer-events: none;
+}
+.village-scene-status {
+  padding: 5px 10px;
+  border-radius: 9px;
+  font-size: 13px;
+  text-align: center;
+}
+.village-scene-status:empty { padding: 0; border: 0; }
+.village-penalty {
+  padding: 5px 10px;
+  border: 1px solid var(--danger);
+  border-radius: 10px;
+  background: var(--stage-glass);
+  color: var(--stage-ink);
+  font-size: 13px;
+}
+.village-penalty strong { color: var(--danger); }
+.village-control-bar { display: flex; align-items: end; justify-content: center; gap: 8px; }
+.village-steps {
+  display: grid;
+  grid-template-columns: repeat(3, 48px);
+  align-items: center;
+  gap: 4px;
+  padding: 3px;
+  border-radius: 14px;
+}
+.village-steps .button, .village-poses .button, .village-camera summary {
+  min-width: 0;
+  min-height: 48px;
+  pointer-events: auto;
+  white-space: nowrap;
+}
+.village-steps .button { padding: 0; touch-action: none; user-select: none; font-size: 25px; }
+#village-forward { grid-area: 1 / 2; }
+#village-left { grid-area: 2 / 1; }
+#village-back { grid-area: 2 / 2; }
+#village-right { grid-area: 2 / 3; }
+.village-steps .button[data-held="true"], .village-poses [aria-pressed="true"] {
+  background: var(--mint);
+  color: var(--paper-ink);
+}
+.village-steps [aria-disabled="true"] { cursor: default; opacity: .62; }
+.village-other-controls { display: grid; gap: 4px; justify-items: start; }
+.village-poses { display: flex; gap: 4px; }
+.village-poses .button, .village-camera summary { padding-inline: 8px; }
+.village-camera { position: relative; }
+.village-camera summary { list-style: none; }
+.village-camera summary::-webkit-details-marker { display: none; }
+.village-camera[open] summary { border-color: var(--mint); }
+.village-camera-panel {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 6px);
+  display: grid;
+  width: min(220px, calc(100vw - 24px));
+  gap: 7px;
+  padding: 8px;
+  border: 1px solid var(--stroke-light);
+  border-radius: 10px;
+  background: var(--surface);
+  pointer-events: auto;
+}
+.village-camera-actions { display: flex; gap: 4px; flex-wrap: wrap; }
+.village-camera-actions .button { min-height: 40px; padding-inline: 8px; }
+.village-camera-help { color: var(--muted); font-size: 12px; }
+.village-camera-touch { display: none; }
+.village-keyboard-hint { display: block; margin-top: 4px; color: var(--stage-soft); font-size: 10px; }
+.village-art-dialog {
+  width: min(650px, calc(100vw - 24px));
+  max-height: calc(var(--village-live-height, 100dvh) - 24px);
+  overflow: auto;
+  padding: 14px;
+  border: 1px solid var(--stroke-light);
+  border-radius: 14px;
+  background: var(--surface);
+  color: var(--ink);
+}
+.village-art-dialog::backdrop { background: var(--stage-glass); }
+.village-art-head, .village-art-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.village-art-head h2 { font-size: 20px; }
+#village-gifts-left { margin-top: 2px; color: var(--mint); font-size: 13px; font-weight: 750; }
+.village-art-empty { margin-top: 10px; color: var(--muted); }
+.village-art-choices { display: grid; gap: 6px; grid-template-columns: repeat(auto-fit, minmax(96px, 1fr)); margin-top: 10px; }
+.village-art-choices button { display: grid; gap: 3px; padding: 4px; border: 1px solid var(--stroke-light); border-radius: 8px; background: var(--ground); }
+.village-art-choices canvas { display: block; width: 100%; max-height: 120px; object-fit: contain; }
+.village-art-choices span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.village-art-reading { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 10px; margin: 10px 0; }
+.village-art-reading canvas { width: min(100%, 300px); height: auto; object-fit: contain; }
+.village-art-reading p { flex: 1 1 220px; min-width: 0; font-size: clamp(17px, 2.9vw, 25px); white-space: pre-wrap; overflow-wrap: anywhere; }
+.village-art-appreciation {
+  display: grid;
+  gap: 7px;
+  margin: 12px 0;
+  padding-top: 9px;
+  border-top: 1px solid var(--stroke);
+}
+.village-art-appreciation h3, .village-art-appreciation h4 { margin: 0; font-size: 16px; }
+.village-art-appreciation h4 { margin-top: 2px; font-size: 14px; }
+#village-art-gift-count { color: var(--muted); font-size: 13px; }
+.village-gift-form, .village-gift-types { display: flex; flex-wrap: wrap; gap: 5px; }
+.village-gift-types [aria-pressed="true"] { border-color: var(--mint); color: var(--mint); }
+.village-art-comments { display: grid; gap: 5px; max-height: 138px; overflow: auto; margin: 0; padding: 0; list-style: none; }
+.village-art-comments li { padding: 5px 8px; border-radius: 7px; background: var(--surface-hover); font-size: 14px; overflow-wrap: anywhere; white-space: pre-wrap; }
+#village-art-comments-empty { margin-top: 0; font-size: 13px; }
+.village-chat-status:empty { display: none; }
+@media (pointer: coarse) {
+  .village-keyboard-hint { display: none; }
+  .village-camera-mouse { display: none; }
+  .village-camera-touch { display: block; }
+}
+@media (max-width: 360px) {
+  .village-lobby-heading p { font-size: 14px; }
+  .village-theme { min-height: 125px; padding: 9px; }
+  .village-steps { gap: 4px; }
+}

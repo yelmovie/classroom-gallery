@@ -1,0 +1,206 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#101716">
+  <title>우리 반 그림전</title>
+  <link rel="stylesheet" href="/style.css">
+  <link rel="stylesheet" href="/music.css">
+  <script type="module" src="/music.js"></script>
+  <script type="module" src="/app.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand"><span class="brand-mark" data-icon="spark" aria-hidden="true"></span><span>우리 반 그림전</span></div>
+      <div id="host-actions" class="top-actions" hidden>
+        <a id="try-link" class="button button-secondary" href="/draw" target="_blank" rel="noopener"><span data-icon="brush" aria-hidden="true"></span><span>학생 화면</span></a>
+        <button id="project-button" class="button button-primary" type="button"><span data-icon="expand" aria-hidden="true"></span><span>전시 모드</span></button>
+      </div>
+      <span id="draw-eyeline" class="draw-eyeline" hidden>작품 만들기</span>
+    </div>
+  </header>
+
+  <main id="loading" class="loading" role="status">그림전을 열고 있어요…</main>
+  <noscript><p class="loading">그림전을 사용하려면 브라우저에서 JavaScript를 켜 주세요.</p></noscript>
+
+  <main id="host-start" class="host-start" hidden>
+    <section class="start-panel" aria-labelledby="start-title">
+      <h1 id="start-title">우리 반 그림전</h1>
+      <p>수업을 열고 QR을 보여 주세요. 학생들이 보낸 그림과 글을 함께 전시할 수 있어요.</p>
+      <button id="start-class" type="button" class="button button-primary">수업 열기</button>
+      <p id="start-status" class="small-message" role="status"></p>
+    </section>
+  </main>
+
+  <main id="host" class="host-layout" hidden>
+    <section class="wall-column" aria-label="전시 화면">
+      <div id="wall" class="wall" data-exhibit="2d">
+        <div id="wall-backdrop" class="wall-backdrop" aria-hidden="true"></div>
+        <canvas id="wall-canvas" aria-hidden="true"></canvas>
+        <div id="wall-exhibit-3d" class="wall-exhibit-3d" aria-hidden="true"></div>
+        <div class="wall-head-controls">
+          <div class="exhibit-mode-switch" role="group" aria-label="전시 방식">
+            <button type="button" id="exhibit-mode-2d" class="button exhibit-button" aria-pressed="true">2D 전시</button>
+            <button type="button" id="exhibit-mode-3d" class="button exhibit-button" aria-pressed="false" aria-describedby="exhibit-status">3D 전시</button>
+          </div>
+          <div class="wall-project-controls">
+            <div id="project-music"></div>
+            <button type="button" id="exit-project" class="button button-secondary exit-project"><span data-icon="shrink" aria-hidden="true"></span>전시 모드 닫기</button>
+          </div>
+        </div>
+        <div class="wall-heading">
+          <span id="wall-occasion" class="wall-occasion">크리스마스</span>
+          <h1 id="wall-title">별빛을 나누는 밤</h1>
+          <p id="wall-question"></p>
+        </div>
+        <div class="wall-foot">
+          <div class="wall-exhibit-actions">
+            <p id="exhibit-status" class="exhibit-status" role="status"></p>
+            <div id="exhibit-zone-controls" class="exhibit-zone-controls" hidden>
+              <div class="exhibit-destinations" role="group" aria-label="3D 관람 위치">
+                <button type="button" class="button exhibit-button" data-exhibit-zone="overview" aria-pressed="true">전체 보기</button>
+                <button type="button" class="button exhibit-button" data-exhibit-zone="snow_path" aria-pressed="false">눈길</button>
+                <button type="button" class="button exhibit-button" data-exhibit-zone="tree" aria-pressed="false">전나무 광장</button>
+                <button type="button" class="button exhibit-button" data-exhibit-zone="window" aria-pressed="false">창가 골목</button>
+              </div>
+              <button type="button" id="exhibit-walk-start" class="button exhibit-button exhibit-walk-start"><span data-icon="walk" aria-hidden="true"></span>걷기 시작</button>
+              <div id="exhibit-walk-controls" class="exhibit-walk-controls" role="group" aria-label="마을 산책" hidden>
+                <button type="button" id="exhibit-walk-back" class="button exhibit-button" aria-label="한 정거장 뒤로" aria-keyshortcuts="ArrowLeft" aria-disabled="true"><span data-icon="left" aria-hidden="true"></span>뒤로</button>
+                <span id="exhibit-walk-status" class="exhibit-walk-status" role="status">입구 1 / 9</span>
+                <button type="button" id="exhibit-walk-next" class="button exhibit-button" aria-label="한 정거장 앞으로" aria-keyshortcuts="ArrowRight">앞으로<span data-icon="right" aria-hidden="true"></span></button>
+              </div>
+            </div>
+            <div class="wall-work-actions">
+              <span id="wall-count" class="glass-label">예시 작품</span>
+              <button type="button" id="open-gallery" class="button glass-label" hidden><span data-icon="gallery" aria-hidden="true"></span>작품 목록</button>
+            </div>
+          </div>
+          <div class="project-qr-group">
+            <div class="project-qr">
+              <img id="project-qr" alt="학생 작품 만들기 QR 코드" width="88" height="88">
+              <span>작품 보내기</span>
+            </div>
+            <div id="project-village-card" class="project-qr project-village-card" hidden>
+              <img id="project-village-qr" alt="학교 Wi-Fi 3D 마을 입장 QR 코드" width="88" height="88">
+              <span>3D 마을 입장</span>
+            </div>
+          </div>
+        </div>
+        <dialog id="gallery-dialog" class="preview-dialog gallery-dialog" aria-labelledby="gallery-title">
+          <div class="viewer-header">
+            <h2 id="gallery-title">전시 작품</h2>
+            <form method="dialog"><button class="button button-secondary" type="submit">닫기</button></form>
+          </div>
+          <div id="gallery-list" class="gallery-list"></div>
+        </dialog>
+        <dialog id="preview-dialog" class="preview-dialog" aria-labelledby="preview-title">
+          <div class="viewer-header">
+            <h2 id="preview-title">작품 자세히 보기</h2>
+            <form method="dialog"><button class="button button-secondary" type="submit">닫기</button></form>
+          </div>
+          <div id="preview-content" class="preview-content" tabindex="0">
+            <canvas id="preview-canvas" width="640" height="640" aria-label="학생 그림"></canvas>
+            <p id="preview-message" class="preview-message" hidden></p>
+          </div>
+          <div id="preview-navigation" class="viewer-navigation" hidden>
+            <button type="button" id="preview-previous" class="button button-secondary">이전 작품</button>
+            <span id="preview-position"></span>
+            <button type="button" id="preview-next" class="button button-secondary">다음 작품</button>
+          </div>
+        </dialog>
+      </div>
+      <div class="wall-caption">
+        <div class="sample-control"><input type="checkbox" id="samples" checked><label for="samples">예시 작품 보기</label></div>
+        <span id="host-connection" role="status">연결 중</span>
+      </div>
+      <section class="lesson" aria-labelledby="lesson-title">
+        <div class="section-heading">
+          <span class="section-icon" data-icon="chat" aria-hidden="true"></span>
+          <div><h2 id="lesson-title">그림과 글로 이야기하기</h2><p id="lesson-topic"></p></div>
+        </div>
+        <div class="lesson-flow">
+          <p><strong>만들기 전</strong><span id="lesson-context"></span></p>
+          <p><strong>작품을 모은 뒤</strong><span id="lesson-discussion"></span></p>
+        </div>
+      </section>
+    </section>
+
+    <aside class="rail" aria-label="그림전 관리">
+      <section class="rail-section" aria-labelledby="theme-heading">
+        <h2 id="theme-heading">전시 주제</h2>
+        <div id="theme-list" class="theme-list"></div>
+      </section>
+      <section class="rail-section join-section" aria-labelledby="join-heading">
+        <h2 id="join-heading">학생 참여</h2>
+        <div class="join-body">
+          <img id="host-qr" class="host-qr" width="92" height="92" alt="학생 작품 만들기 QR 코드">
+          <div><p id="join-instructions">같은 Wi-Fi에서 QR을 찍어 참여해요.</p>
+            <button type="button" class="link-button" id="copy-link"><span data-icon="link" aria-hidden="true"></span>링크 복사</button>
+          </div>
+        </div>
+        <input id="join-fallback" class="join-fallback" aria-label="학생 참여 주소" readonly hidden>
+        <p id="copy-status" class="small-message" role="status"></p>
+        <button type="button" id="new-class" class="link-button" hidden>다른 수업 열기</button>
+      </section>
+      <section id="village-join-section" class="rail-section join-section" aria-labelledby="village-join-heading" hidden>
+        <h2 id="village-join-heading">학교 Wi-Fi 3D 마을</h2>
+        <div class="join-body">
+          <img id="host-village-qr" class="host-qr" width="92" height="92" alt="학교 Wi-Fi 3D 마을 입장 QR 코드">
+          <div>
+            <p>같은 Wi-Fi에서 QR을 찍어요.<br>주제마다 최대 30명이 함께 걸어요.</p>
+            <a id="open-village-link" class="link-button" target="_blank" rel="noopener">3D 마을 열기</a>
+            <button type="button" class="link-button" id="copy-village-link"><span data-icon="link" aria-hidden="true"></span>링크 복사</button>
+          </div>
+        </div>
+        <input id="village-join-fallback" class="join-fallback" aria-label="3D 마을 참여 주소" readonly hidden>
+        <p id="village-copy-status" class="small-message" role="status"></p>
+      </section>
+      <section class="rail-section review-section" aria-labelledby="review-heading">
+        <div class="review-heading"><h2 id="review-heading">작품 검토</h2><span id="pending-count" class="counter">0</span></div>
+        <label class="review-toggle"><input id="review-mode" type="checkbox" checked><span>검토한 뒤 전시</span></label>
+        <p id="review-status" class="small-message" role="status"></p>
+        <div id="review-list"></div>
+        <details class="published"><summary>전시 중인 작품 <span id="published-count">0</span></summary><div id="published-list"></div></details>
+      </section>
+      <div id="music-tools"></div>
+    </aside>
+  </main>
+
+  <main id="student" class="student" hidden>
+    <section class="student-intro" aria-labelledby="student-theme">
+      <p id="student-occasion" class="student-occasion"></p>
+      <h1 id="student-theme"></h1>
+      <p id="student-question"></p>
+    </section>
+    <div class="compose-modes" aria-label="작품 만드는 방법">
+      <button id="drawing-mode" type="button" class="compose-mode" aria-pressed="true" aria-controls="drawing-panel"><span data-icon="brush" aria-hidden="true"></span>그림 그리기</button>
+      <button id="writing-mode" type="button" class="compose-mode" aria-pressed="false" aria-controls="writing-panel"><span data-icon="chat" aria-hidden="true"></span>글 쓰기</button>
+    </div>
+    <section id="drawing-panel" class="workbench" aria-label="그림 도구">
+      <div id="templates" class="template-list" aria-label="도안 선택"></div>
+      <div class="paper"><canvas id="drawing" width="512" height="512" aria-label="그림판"></canvas></div>
+      <div class="drawing-controls">
+        <div id="inks" class="ink-list" aria-label="펜 색 선택"></div>
+        <div class="mark-tools" aria-label="그리기 도구">
+          <button id="pen-size" type="button" class="tool-button" aria-label="펜 굵기" title="펜 굵기"><span id="pen-dot" class="pen-dot" aria-hidden="true"></span><span id="pen-label" class="tool-label">보통</span></button>
+          <button id="undo" type="button" class="tool-button" aria-label="한 획 지우기" title="한 획 지우기" disabled><span data-icon="undo" aria-hidden="true"></span></button>
+          <button id="reset" type="button" class="tool-button" aria-label="현재 도안 다시 그리기" title="현재 도안 다시 그리기" disabled><span data-icon="reset" aria-hidden="true"></span></button>
+        </div>
+      </div>
+    </section>
+    <section id="writing-panel" class="workbench writing-panel" aria-labelledby="writing-label" hidden>
+      <label id="writing-label" for="student-message">떠오르는 생각을 적어 보세요</label>
+      <textarea id="student-message" rows="6" maxlength="320" aria-describedby="writing-hint writing-count"></textarea>
+      <div class="writing-meta">
+        <p id="writing-hint">이름, 전화번호 같은 개인정보는 쓰지 않아요.</p>
+        <span id="writing-count">0 / 160자</span>
+      </div>
+    </section>
+    <p id="student-contents" class="student-contents">그림, 글 또는 둘 다 보낼 수 있어요.</p>
+    <p id="student-status" class="student-status" role="status"></p>
+    <button id="send-drawing" type="button" class="button send-button" disabled><span data-icon="send" aria-hidden="true"></span><span>작품 보내기</span></button>
+  </main>
+</body>
+</html>
