@@ -368,6 +368,7 @@
   .village-camera-touch { display: block; }
 }
 @media (max-width: 360px) {
+  .village-stage-actions .button { padding-inline: 8px; }
   .village-lobby-heading p { font-size: 14px; }
   .village-theme { min-height: 125px; padding: 9px; }
   .village-steps { gap: 4px; }

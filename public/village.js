@@ -7,6 +7,7 @@ const byId = (id) => document.getElementById(id);
 const lobby = byId('village-lobby');
 const catalog = byId('village-themes');
 const stage = byId('village-stage');
+const fullscreenButton = byId('village-fullscreen');
 const scene = byId('village-scene');
 const directions = [...document.querySelectorAll('[data-village-direction]')];
 const sitButton = byId('village-sit');
@@ -345,6 +346,7 @@ function endVisit(current, { suspend = false, text = '', error = false } = {}) {
   current.controller.abort();
   stopRenderer(current);
   const release = releaseSeat(current, suspend);
+  if (document.fullscreenElement === stage) void document.exitFullscreen().catch(() => {});
   stage.hidden = true;
   lobby.hidden = false;
   byId('village-music').open = false;
@@ -1099,6 +1101,27 @@ commentInput.addEventListener('input', (event) => {
   updateAppreciationControls();
 });
 
+fullscreenButton.hidden = !document.fullscreenEnabled;
+fullscreenButton.addEventListener('click', async () => {
+  const current = visit;
+  if (!current || fullscreenButton.disabled) return;
+  fullscreenButton.disabled = true;
+  sceneStatus(current);
+  try {
+    if (document.fullscreenElement === stage) await document.exitFullscreen();
+    else {
+      await stage.requestFullscreen();
+      if (visit !== current && document.fullscreenElement === stage) await document.exitFullscreen();
+    }
+  } catch {
+    if (visit === current) put('village-scene-status', '전체 화면으로 전환할 수 없어요.');
+  } finally {
+    fullscreenButton.disabled = false;
+  }
+});
+document.addEventListener('fullscreenchange', () => {
+  put('village-fullscreen', document.fullscreenElement === stage ? '전체 화면 종료' : '전체 화면');
+});
 byId('village-leave').addEventListener('click', () => {
   if (visit) endVisit(visit);
 });
