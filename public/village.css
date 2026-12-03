@@ -211,10 +211,15 @@
   pointer-events: auto;
 }
 .village-chat-panel h2 { font-size: 15px; }
-.village-chat-list { display: grid; gap: 5px; margin: 7px 0; padding: 0; list-style: none; }
+.village-chat-list {
+  display: grid; gap: 5px; max-height: min(160px, 26dvh); overflow-y: auto;
+  overflow-anchor: none; overscroll-behavior: contain; margin: 7px 0; padding: 0; list-style: none;
+}
+#village-chat-older { margin-top: 5px; min-height: 32px; font-size: 12px; }
 .village-chat-list li { padding: 5px 7px; border-radius: 6px; background: var(--surface-hover); }
 .village-chat-list strong { color: var(--mint); font-size: 12px; }
 .village-chat-list small { margin-left: 5px; color: var(--muted); font-size: 11px; }
+.village-chat-list time { float: right; color: var(--muted); font-size: 11px; }
 .village-chat-list p { color: var(--ink); font-size: 13px; overflow-wrap: anywhere; white-space: pre-wrap; }
 .village-chat-empty { margin-bottom: 6px; color: var(--muted); font-size: 13px; }
 .village-chat-form { display: grid; gap: 4px; }

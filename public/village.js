@@ -1,7 +1,6 @@
 import { THEMES } from './themes.js';
 import { paintDrawing } from './art.js';
-import { VILLAGE_CHARACTERS, villageCharacter } from './village-characters.js';
-import { spawnPosition } from './village-navigation.js';
+import { villageCharacter } from './village-characters.js';
 
 const byId = (id) => document.getElementById(id);
 const lobby = byId('village-lobby');
@@ -18,6 +17,7 @@ const mode = byId('village-control-mode');
 const retry = byId('village-retry');
 const chat = byId('village-chat');
 const chatList = byId('village-chat-list');
+const olderChat = byId('village-chat-older');
 const chatInput = byId('village-chat-input');
 const chatButton = byId('village-chat-send');
 const chatChannel = byId('village-chat-channel');
@@ -27,14 +27,13 @@ const commentInput = byId('village-art-comment-input');
 const commentSend = byId('village-art-comment-send');
 const giftPlace = byId('village-art-gift');
 const giftTypes = [...document.querySelectorAll('[data-village-gift]')];
-const socialControls = document.querySelectorAll('[data-village-social]');
 const room = new URLSearchParams(location.search).get('room');
 const roomQuery = '?room=' + encodeURIComponent(room ?? '');
 const storageKey = 'classroom-village:' + room;
 const deviceKey = 'classroom-village-device-v1';
 const maxChatLength = 60;
-const soloPoseDuration = { cheer: 1600, jump: 1550, place: 1750 };
 const sweetGifts = new Set(['chocolate', 'candy']);
+const chatDate = new Intl.DateTimeFormat('ko-KR', { dateStyle: 'short', timeStyle: 'short' });
 const keyDirection = {
   arrowleft: 'left', a: 'left', arrowright: 'right', d: 'right',
   arrowup: 'up', w: 'up', arrowdown: 'down', s: 'down',
@@ -83,11 +82,12 @@ function deviceId() {
   return id;
 }
 
-async function request(path, { body, token, theme, signal, browserId } = {}) {
-  const query = roomQuery + (theme ? '&theme=' + encodeURIComponent(theme) : '');
+async function request(path, { body, token, theme, signal, browserId, params = {}, timeoutMs = 4500 } = {}) {
+  const query = new URLSearchParams({ room: room ?? '', ...params });
+  if (theme) query.set('theme', theme);
   const controller = new AbortController();
   const abort = () => controller.abort();
-  const timeout = setTimeout(abort, 4500);
+  const timeout = setTimeout(abort, timeoutMs);
   if (signal?.aborted) abort();
   else signal?.addEventListener('abort', abort, { once: true });
   const headers = {};
@@ -96,7 +96,7 @@ async function request(path, { body, token, theme, signal, browserId } = {}) {
   if (browserId) headers['X-Village-Client'] = browserId;
   try {
     const endpoint = path.startsWith('/') ? path : '/api/village/' + path;
-    const response = await fetch(endpoint + query, {
+    const response = await fetch(endpoint + '?' + query, {
       method: body ? 'POST' : 'GET',
       headers,
       body: body ? JSON.stringify(body) : undefined,
@@ -151,7 +151,7 @@ function lobbyStatus(text, error = false) {
 }
 
 function renderCatalog(info) {
-  const themes = info.solo ? [THEMES[info.theme]] : Object.values(THEMES);
+  const themes = info.cloud ? [THEMES[info.theme]] : Object.values(THEMES);
   const buttons = themes.map((theme) => {
     const button = document.createElement('button');
     button.type = 'button';
@@ -161,12 +161,10 @@ function renderCatalog(info) {
     const title = document.createElement('strong');
     title.textContent = theme.name;
     button.append(title);
-    if (!info.solo) {
-      const total = info.counts[theme.id] ?? 0;
-      const count = document.createElement('small');
-      count.textContent = total + ' / ' + info.capacity + '명' + (total >= info.capacity ? ' · 만석' : '');
-      button.append(count);
-    }
+    const total = info.counts[theme.id] ?? 0;
+    const count = document.createElement('small');
+    count.textContent = total + ' / ' + info.capacity + '명' + (total >= info.capacity ? ' · 만석' : '');
+    button.append(count);
     if (theme.id === info.theme) {
       const note = document.createElement('span');
       note.className = 'village-theme-note';
@@ -191,11 +189,11 @@ async function loadLobby({ resume = false, text = '', error = false } = {}) {
     clientId ??= deviceId();
     const info = await request('info', { browserId: clientId });
     if (visit || round !== lobbyRequest) return;
-    for (const control of socialControls) control.hidden = info.solo === true;
+    for (const button of giftTypes) button.hidden = info.cloud === true && !sweetGifts.has(button.dataset.villageGift);
     renderCatalog(info);
     lobbyStatus(text, error);
     if (resume) {
-      if (info.solo) void enter(info.theme, info);
+      if (info.cloud) void enter(info.theme, info);
       else {
         const saved = savedSession();
         if (saved) void enter(saved.theme);
@@ -210,7 +208,7 @@ async function loadLobby({ resume = false, text = '', error = false } = {}) {
 
 function updateChatControls(current = visit) {
   const length = [...chatInput.value].length;
-  chatButton.disabled = !canAct(current) || current.solo || (chatChannel.value === 'direct' && !current.targetId) ||
+  chatButton.disabled = !canAct(current) || (chatChannel.value === 'direct' && !current.targetId) ||
     composingChat || length > maxChatLength || !chatInput.value.trim();
   put('village-chat-count', length + ' / ' + maxChatLength + '자');
 }
@@ -294,7 +292,7 @@ function controls(current) {
   put('village-sit', seated ? '일어서기' : '앉기');
   sitButton.setAttribute('aria-pressed', String(seated));
   updateMovement(current);
-  if (!current.solo) put('village-count', '지금 ' + current.players.length + ' / ' + current.capacity + '명');
+  put('village-count', '지금 ' + current.players.length + ' / ' + current.capacity + '명');
   updateChatControls(current);
   updateAppreciationControls(current);
 }
@@ -323,11 +321,12 @@ function chatStatus(text, error = false) {
 
 function clearChat() {
   chat.open = false;
-  chatChannel.value = 'direct';
+  chatChannel.value = 'all';
   chatRecipient.replaceChildren(new Option('친구 선택', ''));
-  byId('village-chat-recipient-label').hidden = false;
+  byId('village-chat-recipient-label').hidden = true;
   chatInput.value = '';
   chatList.replaceChildren();
+  olderChat.hidden = true;
   stage.style.removeProperty('--village-live-height');
   byId('village-chat-empty').hidden = false;
   composingChat = false;
@@ -344,7 +343,6 @@ function endVisit(current, { suspend = false, text = '', error = false } = {}) {
   clearTimeout(current.buttonTimer);
   clearTimeout(current.artTimer);
   clearTimeout(current.shoutTimer);
-  clearTimeout(current.soloPoseTimer);
   clearInterval(current.penaltyTimer);
   clearInput(current);
   current.controller.abort();
@@ -362,7 +360,7 @@ function endVisit(current, { suspend = false, text = '', error = false } = {}) {
   resetAppreciationComposer();
   window.dispatchEvent(new CustomEvent('gallery-stop-music'));
   if (suspend) return;
-  if (!current.solo) saveSession(undefined);
+  saveSession(undefined);
   byId('village-lobby-title').focus();
   lobbyStatus(text || '마을을 나왔어요.', error);
   void release.then(() => loadLobby({ text, error }));
@@ -407,30 +405,62 @@ function selectPlayer(current, id) {
   chatRecipient.focus();
 }
 
-function renderChat(current, messages) {
-  const recent = [...messages].sort((left, right) => left.sentAt - right.sentAt).slice(-3);
-  const key = (message) => message.id + ':' + message.sentAt;
-  const recentKeys = new Set(recent.map(key));
-  const existing = new Set();
-  for (const item of [...chatList.children]) {
-    if (recentKeys.has(item.dataset.message)) existing.add(item.dataset.message);
-    else item.remove();
-  }
-  for (const message of recent) {
-    const id = key(message);
-    if (existing.has(id)) continue;
+function renderChat(current, messages, prepend = false) {
+  const history = current.history;
+  if (!history) return;
+  const oldHeight = chatList.scrollHeight;
+  const oldTop = chatList.scrollTop;
+  const atBottom = oldHeight - chatList.clientHeight - oldTop < 4;
+  let added = false;
+  for (const message of messages) {
+    if (history.ids.has(message.messageId)) continue;
+    history.ids.add(message.messageId);
+    added = true;
     const item = document.createElement('li');
-    item.dataset.message = id;
+    item.dataset.message = message.messageId;
     const sender = document.createElement('strong');
-    sender.textContent = playerName(current.theme, message.variant) + (current.id === message.id ? ' (나)' : '');
+    sender.textContent = playerName(current.theme, message.variant) + (message.mine ? ' (나)' : '');
     const channel = document.createElement('small');
     channel.textContent = message.channel === 'all' ? '전체 외치기' : '친구 대화';
+    const time = document.createElement('time');
+    time.dateTime = new Date(message.sentAt).toISOString();
+    time.textContent = chatDate.format(message.sentAt);
     const text = document.createElement('p');
     text.textContent = message.text;
-    item.append(sender, channel, text);
-    chatList.append(item);
+    item.append(sender, channel, time, text);
+    const next = [...chatList.children].find((row) => Number(row.dataset.message) > message.messageId);
+    chatList.insertBefore(item, next ?? null);
   }
-  byId('village-chat-empty').hidden = recent.length > 0;
+  byId('village-chat-empty').hidden = history.ids.size > 0;
+  if (!added) return;
+  if (prepend) chatList.scrollTop = oldTop + (chatList.scrollHeight - oldHeight);
+  else if (atBottom) chatList.scrollTop = chatList.scrollHeight;
+}
+
+async function loadChatHistory(current, before) {
+  const history = current.history;
+  if (!history || history.loading) return;
+  history.loading = true;
+  olderChat.disabled = true;
+  try {
+    const page = await request('history', {
+      theme: current.theme, token: current.token, signal: current.controller.signal,
+      params: before ? { before } : {},
+    });
+    if (visit !== current || history !== current.history) return;
+    renderChat(current, page.messages, Boolean(before));
+    history.before = page.nextBefore;
+    olderChat.textContent = '이전 대화 더 보기';
+    olderChat.hidden = !page.nextBefore;
+  } catch {
+    if (visit !== current || history !== current.history) return;
+    history.before = before;
+    olderChat.textContent = '이전 대화 다시 불러오기';
+    olderChat.hidden = false;
+  } finally {
+    history.loading = false;
+    if (visit === current && history === current.history) olderChat.disabled = false;
+  }
 }
 
 function showShout(current, messages) {
@@ -462,15 +492,23 @@ function applyState(current, next) {
   put('village-character-role', profile?.role ?? '');
   put('village-character-detail', profile?.detail ?? '');
   renderRecipients(current);
-  renderChat(current, next.chat ?? []);
-  showShout(current, next.chat ?? []);
+  const messages = next.chat ?? [];
+  if (current.history && messages.length && current.liveChat?.length &&
+      !messages.some((message) => current.history.ids.has(message.messageId))) {
+    // Catch messages beyond the live snapshot when several friends speak between reads.
+    void loadChatHistory(current);
+  }
+  current.liveChat = messages;
+  renderChat(current, messages);
+  showShout(current, messages);
   current.renderer?.syncPlayers(current.players, current.id);
+  if (current.renderer && next.artRevision > (current.artRevision ?? -1)) void refreshArtwork(current);
   controls(current);
   sceneStatus(current);
 }
 
 function processConnectionError(current, error) {
-  if (error instanceof VillageError && (error.status === 401 || error.status === 404)) {
+  if (error instanceof VillageError && (error.status === 404 || error.status === 409)) {
     failVisit(current, error.message);
     return;
   }
@@ -478,6 +516,26 @@ function processConnectionError(current, error) {
   current.pendingMove = undefined;
   controls(current);
   sceneStatus(current);
+  if (error.status === 401 && !current.rejoining) void rejoin(current);
+}
+
+async function rejoin(current) {
+  current.rejoining = true;
+  current.operation += 1;
+  try {
+    const state = await request('join', {
+      body: { theme: current.theme, clientId }, signal: current.controller.signal,
+    });
+    if (visit !== current) return;
+    current.token = state.token;
+    saveSession(current);
+    applyState(current, state);
+    if (chat.open) void loadChatHistory(current);
+  } catch (error) {
+    if (visit === current && [404, 409, 422].includes(error.status)) failVisit(current, error.message);
+  } finally {
+    current.rejoining = false;
+  }
 }
 
 function schedulePoll(current) {
@@ -488,7 +546,7 @@ function schedulePoll(current) {
 
 async function poll(current) {
   if (visit !== current || current.polling) return;
-  if (current.command) {
+  if (current.command || current.rejoining) {
     schedulePoll(current);
     return;
   }
@@ -508,14 +566,11 @@ async function poll(current) {
 }
 
 function applyMutationError(current, error) {
-  if (current.solo) {
-    if (Number.isInteger(error.giftsRemaining)) current.giftsRemaining = error.giftsRemaining;
-    return;
-  }
+  if (Number.isInteger(error.giftsRemaining)) current.giftsRemaining = error.giftsRemaining;
   if (Number.isFinite(error.penaltyUntil)) {
     readClock(current, error);
     controls(current);
-  } else if (!(error instanceof VillageError) || error.status === 401 || error.status === 404 || error.status >= 500) {
+  } else if (!(error instanceof VillageError) || error.status === 401 || error.status >= 500) {
     processConnectionError(current, error);
   }
 }
@@ -555,22 +610,12 @@ function flushMove(current) {
 
 function queueMove(current, { x, z, yaw, moving }) {
   if (visit !== current || !current.connected || penaltySeconds(current) || ![x, z, yaw].every(Number.isFinite)) return;
-  if (current.solo) {
-    Object.assign(current.players[0], { x, z, yaw });
-    if (moving && current.action !== 'walk') updateSoloPose(current, 'walk');
-    else if (!moving && current.action === 'walk') updateSoloPose(current, 'idle');
-    return;
-  }
   current.pendingMove = { x, z, yaw, action: moving ? 'walk' : 'idle' };
   flushMove(current);
 }
 
 async function command(current, path, body, apply = applyState) {
   if (!canAct(current)) return false;
-  if (current.solo) {
-    const allowed = path === 'comment' || (path === 'gift' && sweetGifts.has(body.gift));
-    if (!allowed || performingPose(current)) return false;
-  }
   current.command = true;
   controls(current);
   try {
@@ -590,7 +635,6 @@ async function command(current, path, body, apply = applyState) {
     current.operation += 1;
     const next = await request(path, {
       body: { theme: current.theme, ...body }, token: current.token, signal: current.controller.signal,
-      browserId: current.solo ? clientId : undefined,
     });
     if (visit !== current) return false;
     apply(current, next);
@@ -607,30 +651,9 @@ async function command(current, path, body, apply = applyState) {
   }
 }
 
-function updateSoloPose(current, action, gift) {
-  clearTimeout(current.soloPoseTimer);
-  current.action = action;
-  current.poseGift = gift;
-  const player = current.players[0];
-  player.action = action;
-  player.poseGift = gift;
-  player.poseSequence += 1;
-  current.renderer.syncPlayers(current.players, current.id);
-  controls(current);
-  sceneStatus(current);
-  const duration = soloPoseDuration[action];
-  if (duration) current.soloPoseTimer = setTimeout(() => updateSoloPose(current, 'idle'), duration);
-}
-
 async function setPose(action) {
   const current = visit;
   if (!current || performingPose(current)) return;
-  if (current.solo) {
-    if (!canAct(current)) return;
-    clearInput(current);
-    updateSoloPose(current, action);
-    return;
-  }
   try { await command(current, 'action', { action }); } catch (error) {
     if (visit === current && error instanceof VillageError) put('village-scene-status', error.message);
   }
@@ -669,14 +692,14 @@ function artStatus(id, text, error = false) {
 function updateAppreciationControls(current = visit) {
   const remaining = current?.giftsRemaining;
   put('village-gifts-left', Number.isInteger(remaining) ? '남은 선물 ' + remaining + '개' : '선물 수를 확인하고 있어요.');
-  const allowed = canAct(current) && current.artworks.has(current.artId) && !(current.solo && performingPose(current));
+  const allowed = canAct(current) && current.artworks.has(current.artId) && !(current.cloud && performingPose(current));
   const length = [...commentInput.value].length;
   giftPlace.disabled = !allowed || !(remaining > 0);
   commentSend.disabled = !allowed || composingComment || length > maxChatLength || !commentInput.value.trim();
   put('village-art-comment-count', length + ' / ' + maxChatLength + '자');
   for (const button of giftTypes) {
     button.setAttribute('aria-pressed', String(button.dataset.villageGift === (current?.giftType ?? 'star')));
-    button.disabled = Boolean(current?.solo && current.command);
+    button.disabled = Boolean(current?.command);
   }
 }
 
@@ -694,7 +717,7 @@ function renderAppreciation(drawing) {
   const kinds = giftTypes.flatMap((button) => {
     const gift = button.dataset.villageGift;
     const count = gifts?.[gift] ?? 0;
-    const visible = visit?.solo ? sweetGifts.has(gift) : count > 0;
+    const visible = visit?.cloud ? sweetGifts.has(gift) : count > 0;
     return visible ? [button.textContent + ' ' + count + '개'] : [];
   });
   put('village-art-gift-count', '받은 선물 ' + (appreciation?.giftCount ?? 0) + '개' + (kinds.length ? ' (' + kinds.join(', ') + ')' : ''));
@@ -743,7 +766,6 @@ async function appreciate(current, path, value, statusId) {
     if (!(await command(current, path, body, applyAppreciation))) return false;
     current.appreciationAttempts.delete(key);
     const sweet = path === 'gift' && sweetGifts.has(value);
-    if (visit === current && current.solo && sweet) updateSoloPose(current, 'place', value);
     if (visit === current && current.artId === drawingId) {
       if (sweet) artDialog.close();
       else artStatus(statusId, path === 'gift' ? '선물을 놓았어요.' : '칭찬을 남겼어요.');
@@ -838,13 +860,14 @@ function openArtwork(current, id) {
   byId('village-art-close').focus({ preventScroll: true });
 }
 
-async function pollArtwork(current) {
-  try {
-    const result = await request(current.solo ? '/api/exhibition' : '/api/room', {
-      theme: current.theme, signal: current.controller.signal,
-    });
-    if (visit !== current || current.artRevision === result.revision || result.revision < (current.artMutationRevision ?? 0)) return;
-    const drawings = (result.drawings ?? []).filter((drawing) => drawing.theme === current.theme && drawing.status === 'published');
+function refreshArtwork(current) {
+  if (current.artRequest) return current.artRequest;
+  current.artRequest = request(current.cloud ? '/api/exhibition' : '/api/room', {
+    theme: current.theme, signal: current.controller.signal,
+  }).then((result) => {
+    if (visit !== current || result.revision <= (current.artRevision ?? -1) ||
+        result.revision < (current.artMutationRevision ?? 0)) return;
+    const drawings = result.drawings.filter((drawing) => drawing.theme === current.theme && drawing.status === 'published');
     current.artRevision = result.revision;
     current.artworks = new Map(drawings.map((drawing) => [drawing.id, drawing]));
     syncArtScene(current, result.revision);
@@ -855,9 +878,26 @@ async function pollArtwork(current) {
       else showArtGallery(current);
       updateAppreciationControls(current);
     }
-  } catch { /* Recheck later without interrupting the visit. */ }
+  }).catch(() => { /* Retry on the next revision check. */ })
+    .finally(() => { current.artRequest = undefined; });
+  return current.artRequest;
+}
+
+async function watchArtwork(current) {
+  let delay = current.cloud ? 2000 : 5000;
+  try {
+    if (!current.cloud || current.artRevision === undefined) await refreshArtwork(current);
+    if (visit !== current || !current.cloud || current.artRevision === undefined) return;
+    const { revision } = await request('changes', {
+      theme: current.theme, token: current.token, signal: current.controller.signal,
+      params: { since: current.artRevision }, timeoutMs: 20000,
+    });
+    if (visit !== current) return;
+    if (revision > current.artRevision) await refreshArtwork(current);
+    if (current.artRevision >= revision) delay = 0;
+  } catch { /* State snapshots also carry the artwork revision while the watch reconnects. */ }
   finally {
-    if (visit === current) current.artTimer = setTimeout(() => void pollArtwork(current), 5000);
+    if (visit === current) current.artTimer = setTimeout(() => void watchArtwork(current), delay);
   }
 }
 
@@ -908,7 +948,7 @@ async function showVillage(current) {
     renderer.setPaused(document.hidden);
     controls(current);
     sceneStatus(current);
-    void pollArtwork(current);
+    void watchArtwork(current);
   } catch (error) {
     if (visit === current) {
       if (!imported) runtimeRetry += 1;
@@ -919,30 +959,15 @@ async function showVillage(current) {
   }
 }
 
-async function enter(theme, { solo = false, giftsRemaining } = {}) {
+async function enter(theme, { cloud = false } = {}) {
   if (visit || !Object.hasOwn(THEMES, theme)) return;
   const current = {
-    theme, solo, controller: new AbortController(), operation: 0, artworks: new Map(), viewed: new Set(),
-    appreciationAttempts: new Map(), giftType: solo ? 'chocolate' : 'star',
+    theme, cloud, controller: new AbortController(), operation: 0, artworks: new Map(), viewed: new Set(),
+    appreciationAttempts: new Map(), giftType: cloud ? 'chocolate' : 'star',
   };
   visit = current;
   for (const button of catalog.querySelectorAll('button')) button.disabled = true;
   lobbyStatus(THEMES[theme].name + ' 마을에 들어가고 있어요.');
-  if (solo) {
-    const start = spawnPosition(theme);
-    const next = spawnPosition(theme, 1);
-    const player = {
-      ...start,
-      id: 'solo',
-      variant: Math.floor(Math.random() * VILLAGE_CHARACTERS[theme].length),
-      yaw: Math.atan2(next.x - start.x, next.z - start.z),
-      action: 'idle',
-      poseSequence: 0,
-    };
-    applyState(current, { id: player.id, players: [player], giftsRemaining });
-    void showVillage(current);
-    return;
-  }
   const saved = savedSession();
   const resume = saved?.theme === theme ? saved.token : undefined;
   const join = (token) => request('join', {
@@ -969,7 +994,7 @@ async function enter(theme, { solo = false, giftsRemaining } = {}) {
     if (visit !== current) return;
     visit = undefined;
     for (const button of catalog.querySelectorAll('button')) button.disabled = false;
-    const message = error instanceof VillageError ? error.message : '같은 Wi-Fi에 연결했는지 확인하고 다시 들어와 주세요.';
+    const message = error instanceof VillageError ? error.message : '마을 연결을 확인하고 다시 들어와 주세요.';
     void loadLobby({ text: message, error: true });
   }
 }
@@ -1067,7 +1092,21 @@ for (const input of [chatInput, commentInput]) {
   input.addEventListener('blur', () => stage.style.removeProperty('--village-live-height'));
 }
 chat.addEventListener('toggle', () => {
-  if (!chat.open) stage.style.removeProperty('--village-live-height');
+  const current = visit;
+  if (!chat.open) {
+    stage.style.removeProperty('--village-live-height');
+    if (current) current.history = undefined;
+    return;
+  }
+  if (!current?.token) return;
+  chatList.replaceChildren();
+  olderChat.hidden = true;
+  current.history = { ids: new Set() };
+  renderChat(current, current.liveChat ?? []);
+  void loadChatHistory(current);
+});
+olderChat.addEventListener('click', () => {
+  if (visit?.history) void loadChatHistory(visit, visit.history.before);
 });
 window.visualViewport?.addEventListener('resize', fitComposerViewport);
 byId('village-art-open').addEventListener('click', () => { if (visit) openArtwork(visit); });

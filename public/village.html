@@ -15,7 +15,7 @@
   <main id="village-lobby" class="village-lobby">
     <header class="village-lobby-heading">
       <h1 id="village-lobby-title" tabindex="-1">우리 반 3D 마을</h1>
-      <p data-village-social hidden>가고 싶은 주제를 고르고 같은 마을에 온 친구들과 걸어 봐요.</p>
+      <p>같은 마을에 온 친구들과 걸으며 이야기해 봐요.</p>
     </header>
     <div id="village-themes" class="village-themes" aria-label="주제 선택"></div>
     <p id="village-lobby-status" class="village-lobby-status" role="status">열린 마을을 확인하고 있어요.</p>
@@ -52,23 +52,24 @@
     </aside>
 
     <div class="village-presence">
-      <span id="village-count" data-village-social></span>
+      <span id="village-count"></span>
       <button id="village-art-open" class="button button-secondary" type="button">전시 작품 <span id="village-art-count" hidden></span></button>
-      <details id="village-chat" class="village-chat" data-village-social>
+      <details id="village-chat" class="village-chat">
         <summary class="button button-secondary">대화</summary>
         <section class="village-chat-panel" aria-labelledby="village-chat-title">
           <h2 id="village-chat-title">마을 대화</h2>
+          <button id="village-chat-older" class="button button-secondary" type="button" hidden>이전 대화 더 보기</button>
           <ol id="village-chat-list" class="village-chat-list" aria-live="polite" aria-relevant="additions"></ol>
           <p id="village-chat-empty" class="village-chat-empty">아직 대화가 없어요.</p>
           <form id="village-chat-form" class="village-chat-form">
             <div class="village-chat-targets">
               <label>보내기 방식
                 <select id="village-chat-channel">
-                  <option value="direct">친구에게</option>
                   <option value="all">전체 외치기</option>
+                  <option value="direct">친구에게</option>
                 </select>
               </label>
-              <label id="village-chat-recipient-label">받는 친구
+              <label id="village-chat-recipient-label" hidden>받는 친구
                 <select id="village-chat-recipient"><option value="">친구 선택</option></select>
               </label>
             </div>
@@ -154,9 +155,9 @@
           <p id="village-art-gift-count"></p>
           <div class="village-gift-form">
             <div id="village-gift-types" class="village-gift-types" role="group" aria-label="선물 종류">
-              <button class="button button-secondary" type="button" data-village-gift="star" aria-pressed="true" data-village-social>별</button>
-              <button class="button button-secondary" type="button" data-village-gift="flower" aria-pressed="false" data-village-social>꽃</button>
-              <button class="button button-secondary" type="button" data-village-gift="heart" aria-pressed="false" data-village-social>하트</button>
+              <button class="button button-secondary" type="button" data-village-gift="star" aria-pressed="true">별</button>
+              <button class="button button-secondary" type="button" data-village-gift="flower" aria-pressed="false">꽃</button>
+              <button class="button button-secondary" type="button" data-village-gift="heart" aria-pressed="false">하트</button>
               <button class="button button-secondary" type="button" data-village-gift="chocolate" aria-pressed="false">초콜릿</button>
               <button class="button button-secondary" type="button" data-village-gift="candy" aria-pressed="false">사탕</button>
             </div>

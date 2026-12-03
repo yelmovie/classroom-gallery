@@ -11,7 +11,8 @@ import {
   bodyLimitError, cleanDrawing, HttpError, knownTheme, makeRoomCode, MAX_BODY, MAX_DRAWINGS, parsePayload, ROOM_CODE,
   validatePost,
 } from './lib/gallery.mjs';
-import { bearerToken, createVillagePresence, requireVillageLan, villageLanAddress } from './lib/village-presence.mjs';
+import { bearerToken, createVillagePresence } from './lib/village-presence.mjs';
+import { requireVillageLan, villageLanAddress } from './lib/village-lan.mjs';
 
 const ROOT = dirname(fileURLToPath(import.meta.url));
 const DATA_FILE = resolve(ROOT, process.env.GALLERY_DATA_FILE || 'data/state.json');
@@ -35,7 +36,8 @@ const APPRECIATION_REQUEST_ID = /^[A-Za-z0-9_-]{8,64}$/;
 const EMPTY_GIFTS = { star: 0, flower: 0, heart: 0 };
 const EMPTY_APPRECIATION = { giftCount: 0, gifts: EMPTY_GIFTS, comments: [] };
 const EMPTY_APPRECIATION_STORE = { wallets: {}, artworks: {} };
-const villagePresence = createVillagePresence({ giftBalance });
+const HISTORY_PAGE_SIZE = 30;
+const villagePresence = createVillagePresence({ giftBalance, recordChat, artRevision: () => state.revision });
 
 function classroomAddress() {
   if (process.env.LAN_HOST) {
@@ -97,6 +99,37 @@ function giftBalance(clientId) {
   return state.appreciationStore?.wallets[clientId]?.remaining ?? STARTING_GIFTS;
 }
 
+function recordChat(entry) {
+  const history = state.villageChat ?? [];
+  const messageId = history.length + 1;
+  const next = { ...state, villageChat: [...history, { ...entry, messageId }] };
+  persist(next);
+  state = next;
+  return messageId;
+}
+
+function chatHistory(theme, token, cursor) {
+  const { clientId } = villagePresence.appreciationSession(theme, token);
+  const history = state.villageChat ?? [];
+  const before = cursor === null ? history.length + 1 : Number(cursor);
+  if (!Number.isSafeInteger(before) || before < 1 || (cursor !== null && !/^\d+$/.test(cursor))) {
+    throw new HttpError(422, '이전 대화 위치를 다시 확인해 주세요.');
+  }
+  const newestFirst = [];
+  for (let index = Math.min(history.length, before - 1) - 1; index >= 0; index--) {
+    const entry = history[index];
+    if (entry.theme !== theme) continue;
+    const { senderKey, recipientKey, theme: savedTheme, ...message } = entry;
+    const mine = senderKey === clientId;
+    if (message.channel !== 'all' && !mine && recipientKey !== clientId) continue;
+    if (newestFirst.length === HISTORY_PAGE_SIZE) {
+      return { nextBefore: newestFirst.at(-1).messageId, messages: newestFirst.reverse() };
+    }
+    newestFirst.push({ ...message, mine });
+  }
+  return { messages: newestFirst.reverse(), nextBefore: null };
+}
+
 function appreciationFor(drawingId) {
   const saved = state.appreciationStore?.artworks[drawingId];
   if (!saved) return EMPTY_APPRECIATION;
@@ -109,7 +142,7 @@ function appreciationFor(drawingId) {
 }
 
 function hostState() {
-  const { appreciationStore, ...roomState } = state;
+  const { appreciationStore, villageChat, ...roomState } = state;
   return {
     ...roomState,
     joinUrl,
@@ -355,6 +388,9 @@ async function handleVillage(req, res, url) {
   }
   if (req.method === 'GET' && pathname === '/api/village/state') {
     return sendJson(res, villagePresence.state(searchParams.get('theme'), bearerToken(req.headers.authorization)));
+  }
+  if (req.method === 'GET' && pathname === '/api/village/history') {
+    return sendJson(res, chatHistory(searchParams.get('theme'), bearerToken(req.headers.authorization), searchParams.get('before')));
   }
   if (req.method === 'POST' && pathname === '/api/village/join') {
     return sendJson(res, villagePresence.join(await readJson(req)));
