@@ -9,7 +9,7 @@ import QRCode from 'qrcode';
 import { DEFAULT_THEME } from './public/themes.js';
 import {
   bodyLimitError, cleanDrawing, HttpError, knownTheme, makeRoomCode, MAX_BODY, MAX_DRAWINGS, parsePayload, ROOM_CODE,
-  validatePost,
+  requireArtworkMessage, validatePost,
 } from './lib/gallery.mjs';
 import { bearerToken, createVillagePresence } from './lib/village-presence.mjs';
 import { requireVillageLan, villageLanAddress } from './lib/village-lan.mjs';
@@ -350,7 +350,7 @@ function sendStatic(req, res, pathname) {
   const villageAsset = pathname === '/village.js' || pathname === '/village.css';
   if (villagePage || villageAsset) requireVillageLan(req);
   const page = pathname === '/' || pathname === '/draw' || villagePage;
-  const asset = /^(?:\/(?:style\.css|music\.css|app\.js|music\.js|music-library\.js|art\.js|themes\.js|village-characters\.js|village-navigation\.js|favicon\.png)|\/(?:art|fonts)\/[a-z0-9_-]+\.(?:png|jpg|webp|woff2))$/;
+  const asset = /^(?:\/(?:style\.css|music\.css|app\.js|music\.js|music-library\.js|art\.js|drawing-rules\.js|themes\.js|village-characters\.js|village-navigation\.js|favicon\.png)|\/(?:art|fonts)\/[a-z0-9_-]+\.(?:png|jpg|webp|woff2))$/;
   const exhibitAsset = /^\/exhibit-3d\/(?:runtime\/exhibit\.js|assets\/(?:christmas-v[12]|halloween-v1|chuseok-v1|hangeul-v1)\.glb|characters\/(?:christmas|halloween|chuseok|hangeul)-v1\.glb)$/.test(pathname);
   const musicAsset = /^\/music\/(?:christmas|halloween|chuseok|hangeul)-0[1-4]\.mp3$/.test(pathname);
   if (!page && !exhibitAsset && !villageAsset && !musicAsset && !asset.test(pathname)) {
@@ -459,6 +459,7 @@ async function handleRequest(req, res) {
       const drawing = cleanDrawing(await readJson(req));
       const duplicate = drawing.requestId && state.drawings.find(({ requestId }) => requestId === drawing.requestId);
       if (duplicate) return sendJson(res, { id: duplicate.id, status: duplicate.status });
+      requireArtworkMessage(drawing.message);
       if (drawing.theme !== state.theme) {
         throw new HttpError(409, '전시 장면이 바뀌었어요. 새 장면에서 그림을 보내 주세요.');
       }
@@ -485,22 +486,24 @@ async function handleRequest(req, res) {
         if (state.review !== body.review) save({ ...state, review: body.review });
         return sendJson(res, hostState());
       }
-      if (pathname === '/api/host/drawing' && ['publish', 'remove'].includes(body.action)) {
+      if (pathname === '/api/host/drawing' && ['publish', 'unpublish', 'remove'].includes(body.action)) {
         const index = state.drawings.findIndex(({ id }) => id === body.id);
         if (index === -1) throw new HttpError(404, '작품을 찾을 수 없습니다.');
         const drawings = state.drawings.slice();
-      const next = { ...state, drawings };
-      if (body.action === 'publish') {
-        drawings[index] = { ...drawings[index], status: 'published' };
-      } else {
-        drawings.splice(index, 1);
-        if (Object.hasOwn(state.appreciationStore?.artworks ?? {}, body.id)) {
-          const artworks = { ...state.appreciationStore.artworks };
-          delete artworks[body.id];
-          next.appreciationStore = { ...state.appreciationStore, artworks };
+        const next = { ...state, drawings };
+        if (body.action === 'remove') {
+          drawings.splice(index, 1);
+          if (Object.hasOwn(state.appreciationStore?.artworks ?? {}, body.id)) {
+            const artworks = { ...state.appreciationStore.artworks };
+            delete artworks[body.id];
+            next.appreciationStore = { ...state.appreciationStore, artworks };
+          }
+        } else {
+          const status = body.action === 'publish' ? 'published' : 'pending';
+          if (drawings[index].status === status) return sendJson(res, hostState());
+          drawings[index] = { ...drawings[index], status };
         }
-      }
-      save(next);
+        save(next);
         return sendJson(res, hostState());
       }
       throw new HttpError(422, '보낸 내용을 확인해 주세요.');

@@ -22,6 +22,7 @@ const PAPER_PATHS = {
 
 const shapes = new Map()
 const paperCache = new Map()
+const editorPaperCache = new Map()
 const segmenter = typeof Intl.Segmenter === 'function' ? new Intl.Segmenter('ko', { granularity: 'grapheme' }) : null
 let hitContext
 
@@ -116,13 +117,15 @@ function paperDetails(ctx, template) {
   }
 }
 
-function paperSurface(template, color) {
+function paperSurface(template, color, editor = false) {
   const key = `${template}:${color}`
-  if (paperCache.has(key)) return paperCache.get(key)
+  const cache = editor ? editorPaperCache : paperCache
+  if (cache.has(key)) return cache.get(key)
 
-  const canvas = makeSurface(PAPER_PIXELS)
+  const resolution = editor ? 1536 : PAPER_PIXELS
+  const canvas = makeSurface(resolution)
   const ctx = canvas.getContext('2d')
-  ctx.scale(PAPER_PIXELS / PAPER_SIZE, PAPER_PIXELS / PAPER_SIZE)
+  ctx.scale(resolution / PAPER_SIZE, resolution / PAPER_SIZE)
   const path = shapePath(template)
 
   ctx.save()
@@ -158,8 +161,8 @@ function paperSurface(template, color) {
   paperDetails(ctx, template)
   ctx.restore()
 
-  if (paperCache.size === MAX_CACHE) paperCache.delete(paperCache.keys().next().value)
-  paperCache.set(key, canvas)
+  if (cache.size === (editor ? 1 : MAX_CACHE)) cache.delete(cache.keys().next().value)
+  cache.set(key, canvas)
   return canvas
 }
 
@@ -344,7 +347,7 @@ function paintMessageBadge(ctx) {
   pathStroke(ctx, 'M184 195 H220 M184 207 H208', '#604837', 3.6)
 }
 
-export function paintDrawing(canvas, drawing) {
+export function paintDrawing(canvas, drawing, view) {
   const ctx = canvas.getContext('2d')
   ctx.clearRect(0, 0, canvas.width, canvas.height)
   if (!drawing) return
@@ -353,10 +356,15 @@ export function paintDrawing(canvas, drawing) {
   const theme = THEMES[drawing.theme] ?? THEMES[DEFAULT_THEME]
   ctx.save()
   ctx.scale(canvas.width / PAPER_SIZE, canvas.height / PAPER_SIZE)
+  if (view) {
+    ctx.translate(PAPER_SIZE / 2, PAPER_SIZE / 2)
+    ctx.scale(view.zoom, view.zoom)
+    ctx.translate(-view.x * PAPER_SIZE, -view.y * PAPER_SIZE)
+  }
   if (hasOnlyMessage(drawing)) {
     paintNote(ctx, drawing.message, color ?? theme.colors[0])
   } else {
-    ctx.drawImage(paperSurface(template, color ?? theme.colors[0]), 0, 0, PAPER_SIZE, PAPER_SIZE)
+    ctx.drawImage(paperSurface(template, color ?? theme.colors[0], Boolean(view)), 0, 0, PAPER_SIZE, PAPER_SIZE)
     ctx.save()
     ctx.clip(shapePath(template), 'evenodd')
     if (drawing.sample != null) paintDecorations(ctx, template, drawing.sample)

@@ -124,6 +124,10 @@
             <span id="preview-position"></span>
             <button type="button" id="preview-next" class="button button-secondary">다음 작품</button>
           </div>
+          <div id="preview-moderation" hidden>
+            <div id="preview-actions" class="review-buttons"></div>
+            <p id="preview-action-error" class="small-message" role="status" hidden></p>
+          </div>
         </dialog>
       </div>
       <div class="wall-caption">
@@ -216,11 +220,22 @@
     </div>
     <section id="drawing-panel" class="workbench" aria-label="그림 도구">
       <div id="templates" class="template-list" aria-label="도안 선택"></div>
-      <div class="paper"><canvas id="drawing" width="512" height="512" aria-label="그림판"></canvas></div>
+      <div class="paper"><canvas id="drawing" width="512" height="512" aria-label="그림판" aria-describedby="drawing-gesture-hint"></canvas></div>
+      <div class="drawing-view-tools" role="group" aria-label="그림판 보기">
+        <button id="drawing-zoom-out" type="button" class="tool-button zoom-step" aria-label="그림판 축소" disabled>−</button>
+        <output id="drawing-zoom-value" aria-label="확대 비율" aria-live="off">100%</output>
+        <button id="drawing-zoom-in" type="button" class="tool-button zoom-step" aria-label="그림판 확대">+</button>
+        <button id="drawing-zoom-reset" type="button" class="tool-button" disabled>원래 크기</button>
+        <button id="drawing-pan" type="button" class="tool-button" aria-pressed="false" disabled>이동</button>
+      </div>
+      <p id="drawing-gesture-hint" class="drawing-hint">두 손가락으로 확대하거나 옮겨요. 확대 후 ‘이동’을 켜면 한 손가락으로도 옮길 수 있어요.</p>
       <div class="drawing-controls">
-        <div id="inks" class="ink-list" aria-label="펜 색 선택"></div>
+        <div class="ink-tools">
+          <div id="inks" class="ink-list" role="group" aria-label="펜 색 선택"></div>
+          <label class="custom-ink"><input id="ink-color" type="color" value="#fff6df">다른 색</label>
+        </div>
         <div class="mark-tools" aria-label="그리기 도구">
-          <button id="pen-size" type="button" class="tool-button" aria-label="펜 굵기" title="펜 굵기"><span id="pen-dot" class="pen-dot" aria-hidden="true"></span><span id="pen-label" class="tool-label">보통</span></button>
+          <label class="pen-control" for="pen-size">펜 굵기 <input id="pen-size" type="range" min="1" max="32" step="1" value="5"><output for="pen-size" id="pen-label">5</output></label>
           <button id="undo" type="button" class="tool-button" aria-label="한 획 지우기" title="한 획 지우기" disabled><span data-icon="undo" aria-hidden="true"></span></button>
           <button id="reset" type="button" class="tool-button" aria-label="현재 도안 다시 그리기" title="현재 도안 다시 그리기" disabled><span data-icon="reset" aria-hidden="true"></span></button>
         </div>
@@ -228,7 +243,7 @@
     </section>
     <section id="writing-panel" class="workbench writing-panel" aria-labelledby="writing-label" hidden>
       <label id="writing-label" for="student-message">떠오르는 생각을 적어 보세요</label>
-      <textarea id="student-message" rows="6" maxlength="320" aria-describedby="writing-hint writing-count"></textarea>
+      <textarea id="student-message" rows="6" maxlength="320" aria-describedby="writing-hint writing-count" required></textarea>
       <div class="writing-meta">
         <p id="writing-hint">실명, 전화번호 같은 개인정보는 쓰지 않아요.</p>
         <span id="writing-count">0 / 160자</span>
@@ -237,7 +252,7 @@
     <label for="artist-name" class="student-artist">작품 이름표 <span>선택</span>
       <input id="artist-name" type="text" maxlength="16" placeholder="별명 또는 번호" autocomplete="off">
     </label>
-    <p id="student-contents" class="student-contents">그림, 글 또는 둘 다 보낼 수 있어요.</p>
+    <div class="submit-hint"><p id="student-contents" class="student-contents">작품을 보내려면 글을 적어 주세요.</p><button id="add-writing" type="button" class="link-button">글 쓰러 가기</button></div>
     <p id="student-status" class="student-status" role="status"></p>
     <div class="student-work-actions">
       <button id="save-artwork" type="button" class="button save-artwork" disabled><span data-icon="download" aria-hidden="true"></span><span>내 작품 저장하기</span></button>

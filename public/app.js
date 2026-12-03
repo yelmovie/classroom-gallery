@@ -1,5 +1,6 @@
 import { THEMES, INKS } from './themes.js';
 import { createArtworkCapture, createWall, paintDrawing, isInsideTemplate, sampleDrawings } from './art.js';
+import { MAX_POINTS, MAX_STROKES, MIN_PEN_WIDTH, MAX_PEN_WIDTH, hasArtworkMessage } from './drawing-rules.js';
 
 const get = (id) => document.getElementById(id);
 const put = (id, value) => { get(id).textContent = value; };
@@ -602,6 +603,13 @@ async function startExhibition(options, visitor = false) {
     get('preview-previous').disabled = index < 1;
     get('preview-next').disabled = index === -1 || index >= published.length - 1;
     put('preview-position', index === -1 ? '' : (index + 1) + ' / ' + published.length);
+    const moderation = get('preview-moderation');
+    moderation.hidden = visitor || index === -1;
+    if (!moderation.hidden && moderation.dataset.drawingId !== previewId) {
+      moderation.dataset.drawingId = previewId;
+      get('preview-action-error').hidden = true;
+      get('preview-actions').replaceChildren(...moderationButtons(published[index]));
+    }
   }
 
   function movePreview(offset) {
@@ -627,6 +635,26 @@ async function startExhibition(options, visitor = false) {
     get('gallery-list').replaceChildren(...entries);
   }
 
+  function moderationButtons(drawing) {
+    const published = drawing.status === 'published';
+    const visibility = element('button', published ? 'button button-secondary' : 'button button-primary',
+      published ? '전시 내리기' : '전시하기');
+    const remove = element('button', 'button button-secondary', '삭제');
+    visibility.addEventListener('click', () => moderate(published ? 'unpublish' : 'publish'));
+    remove.addEventListener('click', () => {
+      if (window.confirm('이 작품의 그림과 글, 받은 선물과 댓글을 삭제할까요? 삭제한 작품은 되돌릴 수 없어요.')) {
+        void moderate('remove');
+      }
+    });
+    async function moderate(action) {
+      if (!await mutate('/api/host/drawing', { id: drawing.id, action })) return;
+      if (previewDialog.open && previewId === drawing.id) previewDialog.close();
+      const feedback = { publish: '작품을 전시했어요.', unpublish: '전시를 내렸어요. 작품 검토에서 다시 전시할 수 있어요.', remove: '작품을 삭제했어요.' };
+      put('review-status', feedback[action]);
+    }
+    return [visibility, remove];
+  }
+
   function renderDrawingList(list, id, pending) {
     const block = get(id);
     const rows = document.createDocumentFragment();
@@ -643,18 +671,7 @@ async function startExhibition(options, visitor = false) {
       preview.addEventListener('click', () => openPreview(drawing, { trigger: preview }));
       row.append(preview);
       const buttons = element('div', 'review-buttons');
-      if (pending) {
-        const publish = element('button', 'button button-primary', '전시하기');
-        publish.addEventListener('click', () => mutate('/api/host/drawing', { id: drawing.id, action: 'publish' }));
-        buttons.append(publish);
-      }
-      const remove = element('button', 'button button-secondary', '삭제');
-      remove.addEventListener('click', () => {
-        if (window.confirm('이 작품을 삭제할까요?')) {
-          mutate('/api/host/drawing', { id: drawing.id, action: 'remove' });
-        }
-      });
-      buttons.append(remove);
+      buttons.append(...moderationButtons(drawing));
       row.append(buttons);
       rows.append(row);
     }
@@ -750,6 +767,7 @@ async function startExhibition(options, visitor = false) {
     reviewMode.disabled = true;
     for (const button of themeButtons.values()) button.disabled = true;
     put('review-status', '');
+    get('preview-action-error').hidden = true;
     try {
       const next = await api(path, payload);
       if (next.drawings) {
@@ -759,9 +777,15 @@ async function startExhibition(options, visitor = false) {
           stopWatching = observeHost();
         } else render(next);
       }
+      return true;
     } catch (error) {
       reviewMode.checked = state.review;
       put('review-status', error.message);
+      if (previewDialog.open) {
+        put('preview-action-error', error.message);
+        get('preview-action-error').hidden = false;
+      }
+      return false;
     } finally {
       pendingMutation = false;
       reviewMode.disabled = false;
@@ -958,12 +982,9 @@ function openClass() {
   });
 }
 
-const penWidths = [5, 11, 22];
-const penLabels = ['가는 펜', '보통 펜', '굵은 펜'];
 const inkNames = ['아이보리', '남색', '분홍', '노랑', '민트', '파랑', '보라'];
-const maxStrokes = 64;
-const maxPoints = 3000;
 const maxMessageLength = 160;
+const maxDrawingZoom = 6;
 const writingExamples = {
   christmas: '예: 혼자 있는 친구에게 같이 놀자고 말해 줄래요.',
   halloween: '예: 사람들이 호박을 파서 등불을 만드는 모습이 재미있었어요.',
@@ -999,6 +1020,10 @@ async function startStudent() {
   if (state.villageUrl) put('student-village-hint', state.cloud ? '캐릭터로 자유롭게 걷기' : '친구들과 함께 걷기');
 
   const canvas = get('drawing');
+  const colorPicker = get('ink-color');
+  const penSize = get('pen-size');
+  penSize.min = MIN_PEN_WIDTH;
+  penSize.max = MAX_PEN_WIDTH;
   const writing = get('student-message');
   const artistName = get('artist-name');
   const send = get('send-drawing');
@@ -1010,10 +1035,13 @@ async function startStudent() {
   const selections = new Map();
   let theme;
   let template;
-  let pen = 1;
   let ink = INKS[0];
   let draft;
   let active = null;
+  const pointers = new Map();
+  const view = { zoom: 1, x: 0.5, y: 0.5 };
+  let pan = false;
+  let gesture = null;
   let frame = 0;
   let sending = false;
   let saving = false;
@@ -1028,9 +1056,9 @@ async function startStudent() {
 
   function refresh() {
     const hasDrawing = draft.strokes.length > 0;
-    const hasWriting = Boolean(writing.value.trim());
+    const hasWriting = hasArtworkMessage(writing.value);
     const length = [...writing.value].length;
-    send.disabled = sending || composing || length > maxMessageLength || !(hasDrawing || hasWriting);
+    send.disabled = sending || composing || length > maxMessageLength || !hasWriting;
     saveArtwork.disabled = saving || composing || !(hasDrawing || hasWriting || lastSubmittedArtwork);
     writing.disabled = sending;
     artistName.disabled = sending;
@@ -1038,7 +1066,8 @@ async function startStudent() {
     get('reset').disabled = sending || !hasDrawing;
     put('writing-count', length + ' / ' + maxMessageLength + '자');
     get('writing-count').dataset.overLimit = String(length > maxMessageLength);
-    put('student-contents', hasDrawing && hasWriting ? '보낼 작품에 그림과 글이 담겼어요.' : hasDrawing ? '보낼 작품에 그림이 담겼어요.' : hasWriting ? '보낼 작품에 글이 담겼어요.' : '그림, 글 또는 둘 다 보낼 수 있어요.');
+    put('student-contents', hasWriting ? (hasDrawing ? '그림과 글을 함께 보내요.' : '글 작품을 보내요.') : '작품을 보내려면 글을 적어 주세요.');
+    get('add-writing').hidden = hasWriting || mode === 'writing';
     for (const [id, button] of templateButtons) {
       button.disabled = sending;
       button.setAttribute('aria-pressed', String(id === template.id));
@@ -1048,12 +1077,15 @@ async function startStudent() {
 
   function chooseMode(next) {
     if (mode === next) return;
-    active = null;
+    clearPointers();
     mode = next;
     for (const id of ['drawing', 'writing']) {
       get(id + '-mode').setAttribute('aria-pressed', String(id === mode));
       get(id + '-panel').hidden = id !== mode;
     }
+    refresh();
+    if (mode === 'writing') writing.focus();
+    else paintSoon();
     message('');
   }
 
@@ -1066,7 +1098,8 @@ async function startStudent() {
 
   get('drawing-mode').addEventListener('click', () => chooseMode('drawing'));
   get('writing-mode').addEventListener('click', () => chooseMode('writing'));
-  writing.addEventListener('compositionstart', () => { composing = true; });
+  get('add-writing').addEventListener('click', () => chooseMode('writing'));
+  writing.addEventListener('compositionstart', () => { composing = true; refresh(); });
   writing.addEventListener('compositionend', () => {
     composing = false;
     saveWriting();
@@ -1080,7 +1113,11 @@ async function startStudent() {
     if (frame) return;
     frame = requestAnimationFrame(() => {
       frame = 0;
-      paintDrawing(canvas, { template: template.id, color: template.color, strokes: draft.strokes });
+      const side = canvas.getBoundingClientRect().width;
+      if (!side || !draft) return;
+      const pixels = Math.max(1, Math.round(side * Math.min(devicePixelRatio || 1, 3)));
+      if (canvas.width !== pixels) canvas.width = canvas.height = pixels;
+      paintDrawing(canvas, { template: template.id, color: template.color, strokes: draft.strokes }, view);
     });
   }
 
@@ -1089,7 +1126,8 @@ async function startStudent() {
   }
 
   function chooseTemplate(item, announce = true) {
-    active = null;
+    clearPointers();
+    setView(1);
     template = item;
     selections.set(theme.id, item.id);
     const key = theme.id + ':' + template.id;
@@ -1134,16 +1172,12 @@ async function startStudent() {
     const swatch = element('span');
     swatch.style.setProperty('--ink-swatch', color);
     button.append(swatch);
-    button.addEventListener('click', () => { ink = color; refresh(); });
+    button.addEventListener('click', () => { ink = color; colorPicker.value = ink; refresh(); });
     inkButtons.set(color, button);
     get('inks').append(button);
   });
-  get('pen-size').addEventListener('click', () => {
-    pen = (pen + 1) % penWidths.length;
-    put('pen-label', ['가는', '보통', '굵은'][pen]);
-    get('pen-size').setAttribute('aria-label', penLabels[pen] + ' 선택됨. 눌러 굵기 바꾸기');
-    get('pen-dot').style.setProperty('--dot-size', [4, 7, 11][pen] + 'px');
-  });
+  colorPicker.addEventListener('input', () => { ink = colorPicker.value; refresh(); });
+  penSize.addEventListener('input', () => put('pen-label', penSize.value));
 
   function updateDraft() {
     draft.requestId = null;
@@ -1152,68 +1186,160 @@ async function startStudent() {
   }
 
   get('undo').addEventListener('click', () => {
-    active = null;
+    clearPointers();
     draft.strokes.pop();
     updateDraft();
     message('마지막 획을 지웠어요.');
   });
   get('reset').addEventListener('click', () => {
-    active = null;
+    clearPointers();
     draft.strokes.length = 0;
     updateDraft();
     message('이 도안을 처음부터 다시 꾸밀 수 있어요.');
   });
 
-  const betweenUnit = (n) => Math.max(0, Math.min(1, n));
+  const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
+  function screenPoint(event, bounds) {
+    return [(event.clientX - bounds.left) / bounds.width, (event.clientY - bounds.top) / bounds.height];
+  }
+  function paperPoint([x, y]) {
+    return [view.x + (x - 0.5) / view.zoom, view.y + (y - 0.5) / view.zoom];
+  }
+  function setView(zoom, anchor = [view.x, view.y], screen = [0.5, 0.5]) {
+    view.zoom = clamp(zoom, 1, maxDrawingZoom);
+    const half = 0.5 / view.zoom;
+    view.x = clamp(anchor[0] - (screen[0] - 0.5) / view.zoom, half, 1 - half);
+    view.y = clamp(anchor[1] - (screen[1] - 0.5) / view.zoom, half, 1 - half);
+    if (view.zoom === 1) pan = false;
+    const full = view.zoom === 1;
+    get('drawing-zoom-out').disabled = full;
+    get('drawing-zoom-reset').disabled = full;
+    get('drawing-zoom-in').disabled = view.zoom === maxDrawingZoom;
+    get('drawing-pan').disabled = full;
+    get('drawing-pan').setAttribute('aria-pressed', String(pan));
+    canvas.dataset.pan = String(pan);
+    put('drawing-zoom-value', Math.round(view.zoom * 100) + '%');
+    paintSoon();
+  }
+  function clearPointers() {
+    active = null;
+    gesture = null;
+    for (const id of pointers.keys()) if (canvas.hasPointerCapture(id)) canvas.releasePointerCapture(id);
+    pointers.clear();
+  }
+  function changeZoom(zoom) {
+    clearPointers();
+    setView(zoom);
+  }
+  get('drawing-zoom-in').addEventListener('click', () => changeZoom(view.zoom * 2));
+  get('drawing-zoom-out').addEventListener('click', () => changeZoom(view.zoom / 2));
+  get('drawing-zoom-reset').addEventListener('click', () => changeZoom(1));
+  get('drawing-pan').addEventListener('click', () => {
+    pan = !pan;
+    changeZoom(view.zoom);
+  });
+  canvas.addEventListener('wheel', (event) => {
+    if (!event.ctrlKey && !event.metaKey) return;
+    event.preventDefault();
+    if (pointers.size) return;
+    const point = screenPoint(event, canvas.getBoundingClientRect());
+    setView(view.zoom * Math.exp(-event.deltaY * 0.01), paperPoint(point), point);
+  }, { passive: false });
+  new ResizeObserver(paintSoon).observe(canvas);
+
+  function gesturePosition() {
+    const [a, b] = pointers.values();
+    if (!b) return { center: a, distance: 1 };
+    return {
+      center: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2],
+      distance: Math.max(0.001, Math.hypot(a[0] - b[0], a[1] - b[1])),
+    };
+  }
+  function startGesture() {
+    const { center, distance } = gesturePosition();
+    gesture = { anchor: paperPoint(center), distance, zoom: view.zoom };
+  }
   function eventPoint(event, bounds) {
+    const [x, y] = paperPoint(screenPoint(event, bounds));
     return [
-      Math.round(betweenUnit((event.clientX - bounds.x) / bounds.width) * 1000) / 1000,
-      Math.round(betweenUnit((event.clientY - bounds.y) / bounds.height) * 1000) / 1000,
+      Math.round(clamp(x, 0, 1) * 100000) / 100000,
+      Math.round(clamp(y, 0, 1) * 100000) / 100000,
     ];
   }
 
   canvas.addEventListener('pointerdown', (event) => {
-    if (sending || active || event.button !== 0) return;
-    if (draft.strokes.length >= maxStrokes || pointCount(draft.strokes) >= maxPoints) {
-      message('이 그림에는 충분히 많이 그렸어요. 지금 보내거나 마지막 획을 지워 보세요.');
+    if (sending || event.button !== 0 || pointers.size >= 2) return;
+    if (pointers.size && (event.pointerType !== 'touch' || active?.type === 'pen')) return;
+    const bounds = canvas.getBoundingClientRect();
+    pointers.set(event.pointerId, screenPoint(event, bounds));
+    canvas.setPointerCapture(event.pointerId);
+    if (pointers.size === 2 || pan) {
+      if (active) {
+        // A second finger can start a pinch either before drawing or halfway through a line.
+        if (active.stroke.points.length === 1) draft.strokes.pop();
+        active = null;
+        updateDraft();
+      }
+      startGesture();
+      message('');
       return;
     }
-    const bounds = canvas.getBoundingClientRect();
+    const count = pointCount(draft.strokes);
+    if (draft.strokes.length >= MAX_STROKES || count >= MAX_POINTS) {
+      message('그림판이 가득 찼어요. 마지막 획을 지우거나 글을 적어 작품을 보내 주세요.');
+      return;
+    }
     const point = eventPoint(event, bounds);
     if (!isInsideTemplate(template.id, ...point)) {
       message('색이 있는 도안 안쪽에서 그리기 시작해 보세요.');
       return;
     }
-    canvas.setPointerCapture(event.pointerId);
-    const stroke = { color: ink, width: penWidths[pen], points: [point] };
-    active = { pointerId: event.pointerId, bounds, stroke, count: pointCount(draft.strokes) + 1 };
+    const stroke = { color: ink, width: penSize.valueAsNumber, points: [point] };
+    active = { pointerId: event.pointerId, type: event.pointerType, stroke, count: count + 1 };
     draft.strokes.push(stroke);
     message('');
     updateDraft();
   });
-  canvas.addEventListener('pointermove', (event) => {
-    if (event.pointerId !== active?.pointerId || active.count >= maxPoints) return;
+  function extendStroke(event, bounds) {
+    if (event.pointerId !== active?.pointerId || active.count >= MAX_POINTS) return;
     const events = event.getCoalescedEvents?.();
     const points = active.stroke.points;
+    const minDistance = 0.75 / (bounds.width * view.zoom);
     for (const sample of events?.length ? events : [event]) {
-      const point = eventPoint(sample, active.bounds);
+      const point = eventPoint(sample, bounds);
       const previous = points.at(-1);
-      if (Math.hypot(point[0] - previous[0], point[1] - previous[1]) < 0.003) continue;
+      if (Math.hypot(point[0] - previous[0], point[1] - previous[1]) < minDistance) continue;
       points.push(point);
       active.count += 1;
-      if (active.count >= maxPoints) break;
+      if (active.count >= MAX_POINTS) break;
     }
     paintSoon();
+  }
+  canvas.addEventListener('pointermove', (event) => {
+    if (!pointers.has(event.pointerId)) return;
+    const bounds = canvas.getBoundingClientRect();
+    pointers.set(event.pointerId, screenPoint(event, bounds));
+    if (gesture) {
+      const { center, distance } = gesturePosition();
+      setView(gesture.zoom * distance / gesture.distance, gesture.anchor, center);
+    } else extendStroke(event, bounds);
   });
   function endStroke(event) {
-    if (event.pointerId === active?.pointerId) active = null;
+    if (!pointers.delete(event.pointerId)) return;
+    if (event.pointerId === active?.pointerId) {
+      if (event.type === 'pointerup') extendStroke(event, canvas.getBoundingClientRect());
+      active = null;
+    }
+    if (pointers.size && gesture) startGesture();
+    else gesture = null;
   }
   for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) canvas.addEventListener(type, endStroke);
 
   function currentArtwork() {
     return {
       theme: theme.id, template: template.id, color: template.color,
-      strokes: [...draft.strokes], message: writing.value.trim(), artistName: artistName.value.trim(),
+      strokes: [...draft.strokes], message: hasArtworkMessage(writing.value) ? writing.value.trim() : '',
+      artistName: artistName.value.trim(),
     };
   }
 
@@ -1246,7 +1372,7 @@ async function startStudent() {
 
   send.addEventListener('click', async () => {
     if (send.disabled) return;
-    active = null;
+    clearPointers();
     sending = true;
     const submitted = draft;
     const artwork = currentArtwork();

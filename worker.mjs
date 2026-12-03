@@ -3,7 +3,7 @@ import QRCode from 'qrcode/lib/browser.js';
 import { DEFAULT_THEME } from './public/themes.js';
 import {
   bodyLimitError, cleanDrawing, HttpError, knownTheme, makeRoomCode, MAX_BODY, MAX_DRAWINGS,
-  parsePayload, ROOM_CODE, validatePost,
+  parsePayload, requireArtworkMessage, ROOM_CODE, validatePost,
 } from './lib/gallery.mjs';
 import { cleanChat } from './lib/village-text.mjs';
 import { bearerToken, createVillagePresence } from './lib/village-presence.mjs';
@@ -550,6 +550,7 @@ export class GalleryRoom extends DurableObject {
       const [duplicate] = this.sql.exec('SELECT id, status FROM drawings WHERE requestId = ?', requestId).toArray();
       if (duplicate) return renderJson(duplicate);
     }
+    requireArtworkMessage(message);
     if (theme !== meta.theme) {
       throw new HttpError(409, '전시 장면이 바뀌었어요. 새 장면에서 작품을 보내 주세요.');
     }
@@ -571,19 +572,20 @@ export class GalleryRoom extends DurableObject {
   }
 
   #moderate(meta, { id, action }) {
-    if (typeof id !== 'string' || !['publish', 'remove'].includes(action)) {
+    if (typeof id !== 'string' || !['publish', 'unpublish', 'remove'].includes(action)) {
       throw new HttpError(422, '보낸 내용을 확인해 주세요.');
     }
     const [entry] = this.sql.exec('SELECT status FROM drawings WHERE id = ?', id).toArray();
     if (!entry) throw new HttpError(404, '작품을 찾을 수 없습니다.');
-    if (action === 'publish' && entry.status === 'published') return meta;
+    if (action !== 'remove') {
+      const status = action === 'publish' ? 'published' : 'pending';
+      if (entry.status === status) return meta;
+      return this.#update(meta, () => this.sql.exec('UPDATE drawings SET status = ? WHERE id = ?', status, id));
+    }
     return this.#update(meta, () => {
-      if (action === 'publish') this.sql.exec("UPDATE drawings SET status = 'published' WHERE id = ?", id);
-      else {
-        this.sql.exec("DELETE FROM village_reactions WHERE drawingId = ? AND kind = 'comment'", id);
-        this.sql.exec('UPDATE village_reactions SET drawingId = NULL WHERE drawingId = ?', id);
-        this.sql.exec('DELETE FROM drawings WHERE id = ?', id);
-      }
+      this.sql.exec("DELETE FROM village_reactions WHERE drawingId = ? AND kind = 'comment'", id);
+      this.sql.exec('UPDATE village_reactions SET drawingId = NULL WHERE drawingId = ?', id);
+      this.sql.exec('DELETE FROM drawings WHERE id = ?', id);
     });
   }
 

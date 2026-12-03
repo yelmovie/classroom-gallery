@@ -370,6 +370,8 @@ body.student-page { background: var(--paper); color: var(--paper-ink); color-sch
 .writing-meta { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: 6px; color: var(--paper-muted); font-size: 12px; }
 .writing-meta [data-over-limit=true] { color: var(--paper-error); }
 .student-contents { margin: 8px 0 5px; color: var(--paper-muted); font-size: 13px; }
+.submit-hint { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; }
+.submit-hint .link-button { min-height: 36px; color: var(--paper-strong); margin: 0; }
 .student-artist { display: block; margin: 12px 0 7px; color: var(--paper-strong); font-size: 14px; font-weight: 750; }
 .student-artist span { color: var(--paper-muted); font-size: 12px; font-weight: 500; }
 .student-artist input {
@@ -390,20 +392,35 @@ body.student-page { background: var(--paper); color: var(--paper-ink); color-sch
   background: radial-gradient(var(--paper-grid) 1px, transparent 1.3px) 0 0 / 15px 15px, var(--paper);
   border: 1px solid var(--paper-border); overflow: hidden;
 }
-#drawing { display: block; width: 85%; height: auto; aspect-ratio: 1; touch-action: none; cursor: crosshair; }
-.drawing-controls { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px; }
-.ink-list, .mark-tools { display: flex; align-items: center; gap: 2px; }
+#drawing { display: block; width: 85%; height: auto; aspect-ratio: 1; touch-action: none; user-select: none; cursor: crosshair; }
+#drawing[data-pan=true] { cursor: grab; }
+#drawing[data-pan=true]:active { cursor: grabbing; }
+.drawing-view-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 3px; }
+.drawing-view-tools .tool-button { min-width: 0; min-height: 40px; padding: 4px 9px; font-size: 13px; }
+.drawing-view-tools .zoom-step { min-width: 40px; font-size: 21px; }
+.drawing-view-tools output { min-width: 42px; text-align: center; font-size: 13px; font-variant-numeric: tabular-nums; }
+#drawing-pan { margin-left: auto; }
+#drawing-pan[aria-pressed=true] { background: var(--paper-active); border-color: var(--paper-strong); }
+.drawing-hint { color: var(--paper-muted); font-size: 12px; }
+.drawing-controls { display: grid; gap: 4px; }
+.ink-tools, .mark-tools, .pen-control, .custom-ink { display: flex; align-items: center; gap: 5px; }
+.ink-list { display: grid; flex: 1; grid-template-columns: repeat(7, minmax(0, 1fr)); }
+.custom-ink, .pen-control { color: var(--paper-strong); font-size: 13px; font-weight: 700; }
+.custom-ink { min-height: 43px; cursor: pointer; }
+.custom-ink input { width: 26px; height: 26px; padding: 1px; border: 1px solid var(--paper-border); border-radius: 5px; background: var(--paper-panel); }
+.pen-control { flex: 1; min-width: 0; gap: 7px; }
+.pen-control input { flex: 1; width: 0; height: 40px; accent-color: var(--paper-strong); }
+.pen-control output { min-width: 2ch; font-variant-numeric: tabular-nums; }
 .ink-button, .tool-button {
   min-width: 41px; min-height: 43px; padding: 3px; display: inline-flex; align-items: center; justify-content: center;
   background: transparent; border: 1px solid transparent; border-radius: 8px;
 }
+.ink-list .ink-button { min-width: 0; }
 .ink-button span { border-radius: 50%; width: 24px; height: 24px; background: var(--ink-swatch); border: 1px solid var(--paper-border); }
 .ink-button[aria-pressed=true] { border-color: var(--paper-strong); background: var(--paper-active); }
 .ink-button:hover, .tool-button:not(:disabled):hover { background: var(--paper); }
 .tool-button { gap: 4px; }
 .tool-button:disabled { opacity: .34; }
-.tool-label { font-size: 11px; font-weight: 750; }
-.pen-dot { width: var(--dot-size, 7px); height: var(--dot-size, 7px); border-radius: 50%; background: var(--paper-ink); }
 .student-status { font-size: 13px; color: var(--paper-strong); margin: 6px 0; font-weight: 650; }
 .student-status:empty { margin: 0; }
 .student-status[data-error=true] { color: var(--paper-error); }
